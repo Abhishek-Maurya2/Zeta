@@ -15,6 +15,7 @@ import '../utils/haptics.dart';
 import '../utils/windows_title_bar.dart';
 import '../services/windows_tray_service.dart';
 import '../services/app_exit_service.dart';
+import '../services/android_window_mode_service.dart';
 import '../pages/pomodoro/components/pomodoro_exit_dialog.dart';
 
 import '../providers/navigation_provider.dart';
@@ -703,9 +704,14 @@ class _AppScaffoldState extends State<AppScaffold>
           focusNode: _rootFocus,
           autofocus: true,
           child: Scaffold(
-            body: SafeArea(
-              top: true,
-              bottom: false,
+            body: ValueListenableBuilder<bool>(
+              valueListenable:
+                  AndroidWindowModeService.instance.removeTopSafeArea,
+              builder: (context, removeTopSafeArea, child) => SafeArea(
+                top: !removeTopSafeArea,
+                bottom: false,
+                child: child!,
+              ),
               child: Stack(
                 children: [
                   // 1. Main body fills from y = 0 to bottom so content scrolls

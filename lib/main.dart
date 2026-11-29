@@ -27,6 +27,7 @@ import 'database/database_provider.dart';
 import 'services/quick_actions_service.dart';
 import 'services/windows_tray_service.dart';
 import 'services/app_exit_service.dart';
+import 'services/android_window_mode_service.dart';
 import 'utils/performance_trace.dart';
 import 'features/auth/presentation/auth_provider.dart';
 import 'features/auth/presentation/auth_gate.dart';
@@ -37,6 +38,9 @@ bool get _isTestMode =>
 void main([List<String> args = const <String>[]]) async {
   WidgetsFlutterBinding.ensureInitialized();
   AppExitService.instance.init();
+  if (!_isTestMode) {
+    await AndroidWindowModeService.instance.init();
+  }
   if (kIsWeb) {
     unawaited(BrowserContextMenu.disableContextMenu());
   }
@@ -188,12 +192,26 @@ class _ZetaAppShell extends StatelessWidget {
           ],
           supportedLocales: const [Locale('en', '')],
           builder: (context, child) {
-            final mediaQuery = MediaQuery(
-              data: MediaQuery.of(context)
-                  .copyWith(textScaler: TextScaler.linear(textScaleFactor)),
-              child: child ?? const SizedBox.shrink(),
+            return ValueListenableBuilder<bool>(
+              valueListenable:
+                  AndroidWindowModeService.instance.removeTopSafeArea,
+              builder: (context, removeTopSafeArea, _) {
+                final baseMediaQuery = MediaQuery.of(context);
+                final mediaQuery = MediaQuery(
+                  data: baseMediaQuery.copyWith(
+                    textScaler: TextScaler.linear(textScaleFactor),
+                    padding: removeTopSafeArea
+                        ? baseMediaQuery.padding.copyWith(top: 0.0)
+                        : null,
+                    viewPadding: removeTopSafeArea
+                        ? baseMediaQuery.viewPadding.copyWith(top: 0.0)
+                        : null,
+                  ),
+                  child: child ?? const SizedBox.shrink(),
+                );
+                return _AuthenticatedProvidersWrapper(child: mediaQuery);
+              },
             );
-            return _AuthenticatedProvidersWrapper(child: mediaQuery);
           },
           theme: AppTheme.light(
             effectiveLightSeed,

@@ -1,13 +1,16 @@
 package com.abhishek.zeta.zeta
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.hardware.input.InputManager
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
+import android.view.InputDevice
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.enableEdgeToEdge
@@ -24,12 +27,15 @@ class MainActivity : FlutterFragmentActivity() {
     private val CHANNEL = "zeta/android_shortcuts"
     private val WIDGET_CHANNEL = "zeta/tasks_widget"
     private val POMODORO_SOUND_CHANNEL = "zeta/pomodoro_sound"
+    private val WINDOW_MODE_CHANNEL = "zeta/window_mode"
     private val hookedInsetViews = WeakHashMap<View, Boolean>()
     private val hookedHierarchyGroups = WeakHashMap<ViewGroup, Boolean>()
     private var initialShortcut: String? = null
     private var initialWidgetAction: Map<String, String>? = null
     private var channel: MethodChannel? = null
     private var widgetChannel: MethodChannel? = null
+    private var windowModeChannel: MethodChannel? = null
+    private var lastReportedRemoveTopSafeArea: Boolean? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -37,6 +43,12 @@ class MainActivity : FlutterFragmentActivity() {
         extractWidgetAction(intent)
         super.onCreate(savedInstanceState)
         configureDesktopWindowInsets()
+        window.decorView.post { refreshDesktopWindowInsets() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshDesktopWindowInsets()
     }
 
     override fun onPostResume() {
@@ -56,7 +68,24 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun isDesktopEnvironment(insets: WindowInsetsCompat): Boolean {
+    private fun hasDesktopPointingDevice(): Boolean {
+        val inputManager = getSystemService(Context.INPUT_SERVICE) as? InputManager ?: return false
+        for (deviceId in inputManager.inputDeviceIds) {
+            val device = inputManager.getInputDevice(deviceId) ?: continue
+            if (device.isVirtual) continue
+            val sources = device.sources
+            val isMouse = (sources and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE
+            val isTouchpad = (sources and InputDevice.SOURCE_TOUCHPAD) == InputDevice.SOURCE_TOUCHPAD
+            val isTrackball =
+                (sources and InputDevice.SOURCE_TRACKBALL) == InputDevice.SOURCE_TRACKBALL
+            if (isMouse || isTouchpad || isTrackball) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isDesktopEnvironment(insets: WindowInsetsCompat?): Boolean {
         val isPcOrChromeOs =
             packageManager.hasSystemFeature("org.chromium.arc") ||
                 packageManager.hasSystemFeature("org.chromium.arc.device_management") ||
@@ -65,15 +94,26 @@ class MainActivity : FlutterFragmentActivity() {
         val isDeskUiMode =
             (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) ==
                 Configuration.UI_MODE_TYPE_DESK
-        val hasCaptionBar =
+        val hasCaptionBar = insets != null && (
             insets.getInsets(WindowInsetsCompat.Type.captionBar()).top > 0 ||
                 insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.captionBar()).top > 0
-        return isPcOrChromeOs || isDeskUiMode || hasCaptionBar
+            )
+        val config = resources.configuration
+        val isLargeScreen = config.smallestScreenWidthDp >= 600
+        val hasPhysicalKeyboard =
+            config.keyboard == Configuration.KEYBOARD_QWERTY &&
+                config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+        val isLaptopHardware = isLargeScreen && hasPhysicalKeyboard && hasDesktopPointingDevice()
+        return isPcOrChromeOs || isDeskUiMode || hasCaptionBar || isLaptopHardware
     }
 
     private fun isWindowedMode(): Boolean {
         val inMultiWindow =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode
+        val configSummary = resources.configuration.toString()
+        val isFreeformConfig =
+            configSummary.contains("freeform", ignoreCase = true) ||
+                configSummary.contains("windowingMode=5")
         val isWindowedBounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val currentBounds = windowManager.currentWindowMetrics.bounds
             val maxBounds = windowManager.maximumWindowMetrics.bounds
@@ -82,12 +122,30 @@ class MainActivity : FlutterFragmentActivity() {
         } else {
             false
         }
-        return inMultiWindow || isWindowedBounds
+        return inMultiWindow || isFreeformConfig || isWindowedBounds
+    }
+
+    private fun rootWindowInsetsCompat(): WindowInsetsCompat? {
+        val rootView = window?.decorView ?: findViewById(android.R.id.content)
+        return rootView?.let { ViewCompat.getRootWindowInsets(it) }
+    }
+
+    private fun shouldRemoveTopSafeArea(insets: WindowInsetsCompat?): Boolean {
+        return isDesktopEnvironment(insets) || isWindowedMode()
+    }
+
+    private fun notifyWindowModeIfChanged(removeTopSafeArea: Boolean) {
+        val channel = windowModeChannel ?: return
+        if (lastReportedRemoveTopSafeArea == removeTopSafeArea) return
+        lastReportedRemoveTopSafeArea = removeTopSafeArea
+        channel.invokeMethod("onWindowModeChanged", removeTopSafeArea)
     }
 
     private fun stripTopDesktopInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
         val isDesktop = isDesktopEnvironment(insets)
-        if (!isDesktop && !isWindowedMode()) {
+        val removeTop = isDesktop || isWindowedMode()
+        notifyWindowModeIfChanged(removeTop)
+        if (!removeTop) {
             return insets
         }
 
@@ -100,7 +158,9 @@ class MainActivity : FlutterFragmentActivity() {
                 break
             }
         }
-        val clearCutout = isDesktop && insets.displayCutout != null
+        val clearCutout =
+            (isDesktop || resources.configuration.smallestScreenWidthDp >= 600) &&
+                insets.displayCutout != null
         @Suppress("DEPRECATION")
         val hasLegacyTopInset = Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
             (insets.systemWindowInsetTop > 0 || insets.stableInsetTop > 0)
@@ -185,6 +245,10 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun configureDesktopWindowInsets() {
+        val decorView = window?.decorView
+        if (decorView != null) {
+            installDesktopInsetsListener(decorView)
+        }
         val contentView = findViewById<View>(android.R.id.content) ?: return
         installDesktopInsetsListener(contentView)
         registerInsetHooks(contentView)
@@ -192,7 +256,13 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun refreshDesktopWindowInsets() {
+        notifyWindowModeIfChanged(shouldRemoveTopSafeArea(rootWindowInsetsCompat()))
+        val decorView = window?.decorView
+        if (decorView != null) {
+            installDesktopInsetsListener(decorView)
+        }
         val contentView = findViewById<View>(android.R.id.content) ?: return
+        installDesktopInsetsListener(contentView)
         registerInsetHooks(contentView)
         ViewCompat.requestApplyInsets(contentView)
     }
@@ -301,6 +371,16 @@ class MainActivity : FlutterFragmentActivity() {
                     result.notImplemented()
                 }
             }
+
+        windowModeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WINDOW_MODE_CHANNEL)
+        windowModeChannel?.setMethodCallHandler { call, result ->
+            if (call.method == "shouldRemoveTopSafeArea") {
+                result.success(shouldRemoveTopSafeArea(rootWindowInsetsCompat()))
+            } else {
+                result.notImplemented()
+            }
+        }
+        window.decorView.post { refreshDesktopWindowInsets() }
 
         // If a shortcut was captured during cold start before engine attached, dispatch it
         if (initialShortcut != null) {
