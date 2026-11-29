@@ -148,6 +148,12 @@ class _ZetaAppShell extends StatelessWidget {
     final compactDensity = context.select<ThemeProvider, bool>(
       (p) => p.compactDensity,
     );
+    final topSafeAreaMode = context.select<ThemeProvider, String>(
+      (p) => p.topSafeAreaMode,
+    );
+    final customTopSafeArea = context.select<ThemeProvider, int>(
+      (p) => p.customTopSafeArea,
+    );
     final animations = context.select<ThemeProvider, bool>((p) => p.animations);
     final fontScale = context.select<ThemeProvider, String>((p) => p.fontScale);
 
@@ -195,7 +201,13 @@ class _ZetaAppShell extends StatelessWidget {
             return ValueListenableBuilder<double?>(
               valueListenable:
                   AndroidWindowModeService.instance.topSafeAreaOverrideDp,
-              builder: (context, topSafeAreaOverride, _) {
+              builder: (context, autoOverrideDp, _) {
+                final topSafeAreaOverride =
+                    AndroidWindowModeService.resolveTopSafeAreaDp(
+                  mode: topSafeAreaMode,
+                  customDp: customTopSafeArea,
+                  autoOverrideDp: autoOverrideDp,
+                );
                 final baseMediaQuery = MediaQuery.of(context);
                 final mediaQuery = MediaQuery(
                   data: baseMediaQuery.copyWith(

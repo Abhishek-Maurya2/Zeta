@@ -8,6 +8,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 
 import '../../../utils/haptics.dart';
 import '../../../providers/theme_provider.dart';
+import '../../../components/settings_slider_tile.dart';
 import 'seed_color_picker_sheet.dart';
 import 'settings_section_heading.dart';
 
@@ -516,6 +517,155 @@ class AppearanceSection extends StatelessWidget {
                       ),
                     );
                 }
+              },
+            ),
+            const SizedBox(height: 20),
+
+            // ─── Window & Top Safe Area ─────────────────────────────────────
+            const SettingsSectionHeading('Window & Safe Area'),
+            const SizedBox(height: 12),
+
+            Builder(
+              builder: (context) {
+                final safeAreaModeIndex = switch (themeProvider.topSafeAreaMode) {
+                  'off' => 1,
+                  'custom' => 2,
+                  _ => 0,
+                };
+                final safeAreaSubtitle = switch (themeProvider.topSafeAreaMode) {
+                  'off' => 'Remove top SafeArea padding (0 dp)',
+                  'custom' =>
+                    'Use fixed ${themeProvider.customTopSafeArea} dp top padding',
+                  _ => 'Match system status & window caption bar automatically',
+                };
+                final safeAreaItems = <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.space_bar_rounded,
+                              size: 24,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Top Safe Area',
+                                    style: textTheme.bodyLarge?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: colorScheme.onSurface,
+                                    ),
+                                  ),
+                                  Text(
+                                    safeAreaSubtitle,
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Center(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: M3EButtonGroup(
+                              type: M3EButtonGroupType.connected,
+                              size: M3EButtonSize.sm,
+                              decoration: M3EButtonDecoration(
+                                backgroundColor:
+                                    WidgetStateProperty.resolveWith((states) {
+                                      if (states.contains(
+                                        WidgetState.selected,
+                                      )) {
+                                        return colorScheme.primary;
+                                      }
+                                      return colorScheme.tertiaryContainer;
+                                    }),
+                                foregroundColor:
+                                    WidgetStateProperty.resolveWith((states) {
+                                      if (states.contains(
+                                        WidgetState.selected,
+                                      )) {
+                                        return colorScheme.onPrimary;
+                                      }
+                                      return colorScheme.onTertiaryContainer;
+                                    }),
+                              ),
+                              selectedIndex: safeAreaModeIndex,
+                              onSelectedIndexChanged: (index) {
+                                if (index != null) ZetaHaptics.selection();
+                                if (index == 0) {
+                                  themeProvider.setTopSafeAreaMode('auto');
+                                  onToast?.call('Top Safe Area set to Auto');
+                                } else if (index == 1) {
+                                  themeProvider.setTopSafeAreaMode('off');
+                                  onToast?.call('Top Safe Area turned Off');
+                                } else if (index == 2) {
+                                  themeProvider.setTopSafeAreaMode('custom');
+                                  onToast?.call(
+                                    'Top Safe Area set to ${themeProvider.customTopSafeArea} dp',
+                                  );
+                                }
+                              },
+                              actions: const [
+                                M3EButtonGroupAction(
+                                  icon: Icon(
+                                    Icons.brightness_auto_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text('Auto'),
+                                ),
+                                M3EButtonGroupAction(
+                                  icon: Icon(
+                                    Icons.layers_clear_outlined,
+                                    size: 16,
+                                  ),
+                                  label: Text('Off'),
+                                ),
+                                M3EButtonGroupAction(
+                                  icon: Icon(Icons.tune_rounded, size: 16),
+                                  label: Text('Custom'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (themeProvider.topSafeAreaMode == 'custom')
+                    SettingsSliderTile(
+                      icon: Icons.height_rounded,
+                      title: 'Top Safe Area Height',
+                      currentLabel: '${themeProvider.customTopSafeArea} dp',
+                      value: themeProvider.customTopSafeArea.toDouble(),
+                      min: 0,
+                      max: 80,
+                      divisions: 80,
+                      label: '${themeProvider.customTopSafeArea} dp',
+                      onChanged: themeProvider.setCustomTopSafeArea,
+                    ),
+                ];
+
+                return M3EList(
+                  color: colorScheme.surfaceContainerLowest,
+                  itemCount: safeAreaItems.length,
+                  gap: 3,
+                  itemBuilder: (context, index) => safeAreaItems[index],
+                );
               },
             ),
             const SizedBox(height: 25),

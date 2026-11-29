@@ -620,6 +620,12 @@ class _AppScaffoldState extends State<AppScaffold>
     final isPomodoroRunning = context.select<PomodoroProvider, bool>(
       (p) => p.isRunning,
     );
+    final topSafeAreaMode = context.select<ThemeProvider, String>(
+      (p) => p.topSafeAreaMode,
+    );
+    final customTopSafeArea = context.select<ThemeProvider, int>(
+      (p) => p.customTopSafeArea,
+    );
     final isPomodoroTimerTab = context.select<PomodoroProvider, bool>(
       (p) => p.activeTab == 'timer',
     );
@@ -707,11 +713,19 @@ class _AppScaffoldState extends State<AppScaffold>
             body: ValueListenableBuilder<double?>(
               valueListenable:
                   AndroidWindowModeService.instance.topSafeAreaOverrideDp,
-              builder: (context, topOverride, child) => SafeArea(
-                top: topOverride == null || topOverride > 0,
-                bottom: false,
-                child: child!,
-              ),
+              builder: (context, autoOverrideDp, child) {
+                final topOverride =
+                    AndroidWindowModeService.resolveTopSafeAreaDp(
+                  mode: topSafeAreaMode,
+                  customDp: customTopSafeArea,
+                  autoOverrideDp: autoOverrideDp,
+                );
+                return SafeArea(
+                  top: topOverride == null || topOverride > 0,
+                  bottom: false,
+                  child: child!,
+                );
+              },
               child: Stack(
                 children: [
                   // 1. Main body fills from y = 0 to bottom so content scrolls

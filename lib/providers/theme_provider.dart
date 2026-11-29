@@ -89,6 +89,8 @@ class ThemeProvider extends ChangeNotifier {
   static const String _prefKeyHighContrast = 'zeta_high_contrast';
   static const String _prefKeyAnimations = 'zeta_animations';
   static const String _prefKeyCompactDensity = 'zeta_compact_density';
+  static const String _prefKeyTopSafeAreaMode = 'zeta_top_safe_area_mode';
+  static const String _prefKeyCustomTopSafeArea = 'zeta_custom_top_safe_area';
   static const String _prefKeyFontScale = 'zeta_font_scale';
   static const String _prefKeyCornerStyle = 'zeta_corner_style';
   static const String _prefKeyTypographyHeadings = 'zeta_typo_headings';
@@ -106,6 +108,8 @@ class ThemeProvider extends ChangeNotifier {
     _prefKeyHighContrast,
     _prefKeyAnimations,
     _prefKeyCompactDensity,
+    _prefKeyTopSafeAreaMode,
+    _prefKeyCustomTopSafeArea,
     _prefKeyFontScale,
     _prefKeyCornerStyle,
     _prefKeyTypographyHeadings,
@@ -225,6 +229,31 @@ class ThemeProvider extends ChangeNotifier {
     _compactDensity = value;
     notifyListeners();
     _saveSetting(_prefKeyCompactDensity, value);
+  }
+
+  /// Top SafeArea behavior: `'auto'`, `'off'`, or `'custom'`.
+  String _topSafeAreaMode = 'auto';
+  String get topSafeAreaMode => _topSafeAreaMode;
+
+  void setTopSafeAreaMode(String mode) {
+    if (mode != 'auto' && mode != 'off' && mode != 'custom') return;
+    if (_topSafeAreaMode == mode) return;
+    _topSafeAreaMode = mode;
+    notifyListeners();
+    _saveSetting(_prefKeyTopSafeAreaMode, mode);
+  }
+
+  /// Custom top SafeArea padding in logical dp (0–80) when [topSafeAreaMode]
+  /// is `'custom'`. Defaults to 40dp to match desktop window caption bars.
+  int _customTopSafeArea = 40;
+  int get customTopSafeArea => _customTopSafeArea;
+
+  void setCustomTopSafeArea(int dp) {
+    final clamped = dp.clamp(0, 80);
+    if (_customTopSafeArea == clamped) return;
+    _customTopSafeArea = clamped;
+    notifyListeners();
+    _saveSetting(_prefKeyCustomTopSafeArea, clamped);
   }
 
   // ─── Shape & Scale ─────────────────────────────────────────────────────
@@ -486,6 +515,12 @@ class ThemeProvider extends ChangeNotifier {
       if (json['compactDensity'] is bool) {
         setCompactDensity(json['compactDensity'] as bool);
       }
+      if (json['topSafeAreaMode'] is String) {
+        setTopSafeAreaMode(json['topSafeAreaMode'] as String);
+      }
+      if (json['customTopSafeArea'] is int) {
+        setCustomTopSafeArea(json['customTopSafeArea'] as int);
+      }
       if (json['fontScale'] is String) {
         setFontScale(json['fontScale'] as String);
       }
@@ -540,6 +575,8 @@ class ThemeProvider extends ChangeNotifier {
     _highContrast = false;
     _animations = true;
     _compactDensity = false;
+    _topSafeAreaMode = 'auto';
+    _customTopSafeArea = 40;
     _fontScale = 'standard';
     _cornerStyle = 'expressive';
     _headingsTypography = RoleTypographyConfig.defaultHeadings;
@@ -589,6 +626,16 @@ class ThemeProvider extends ChangeNotifier {
       _animations = prefs.getBool(_prefKeyAnimations) ?? _animations;
       _compactDensity =
           prefs.getBool(_prefKeyCompactDensity) ?? _compactDensity;
+      final savedSafeAreaMode = prefs.getString(_prefKeyTopSafeAreaMode);
+      if (savedSafeAreaMode == 'auto' ||
+          savedSafeAreaMode == 'off' ||
+          savedSafeAreaMode == 'custom') {
+        _topSafeAreaMode = savedSafeAreaMode!;
+      }
+      final savedCustomSafeArea = prefs.getInt(_prefKeyCustomTopSafeArea);
+      if (savedCustomSafeArea != null) {
+        _customTopSafeArea = savedCustomSafeArea.clamp(0, 80);
+      }
       _fontScale = prefs.getString(_prefKeyFontScale) ?? _fontScale;
       _cornerStyle = prefs.getString(_prefKeyCornerStyle) ?? _cornerStyle;
 

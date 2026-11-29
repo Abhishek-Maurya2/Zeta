@@ -57,6 +57,18 @@ class AndroidWindowModeService with WidgetsBindingObserver {
     unawaited(refresh());
   }
 
+  static double? resolveTopSafeAreaDp({
+    required String mode,
+    required int customDp,
+    required double? autoOverrideDp,
+  }) {
+    return switch (mode) {
+      'off' => 0.0,
+      'custom' => customDp.clamp(0, 80).toDouble(),
+      _ => autoOverrideDp,
+    };
+  }
+
   void _setTopSafeAreaOverride(double? value) {
     if (topSafeAreaOverrideDp.value != value) {
       topSafeAreaOverrideDp.value = value;
