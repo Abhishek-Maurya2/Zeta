@@ -34,13 +34,26 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
 
         views.setTextViewText(R.id.widget_task_title, row.title)
         views.setTextColor(R.id.widget_task_title, palette.onSecondaryContainer)
-        if (row.due.isBlank()) {
-            views.setViewVisibility(R.id.widget_due_container, View.GONE)
+        if (row.due.isBlank() && row.subtasks.isBlank()) {
+            views.setViewVisibility(R.id.widget_meta_container, View.GONE)
         } else {
-            views.setTextViewText(R.id.widget_task_due, row.due)
-            views.setTextColor(R.id.widget_task_due, palette.primary)
-            views.setInt(R.id.widget_due_icon, "setColorFilter", palette.primary)
-            views.setViewVisibility(R.id.widget_due_container, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_meta_container, View.VISIBLE)
+            if (row.due.isBlank()) {
+                views.setViewVisibility(R.id.widget_due_container, View.GONE)
+            } else {
+                views.setTextViewText(R.id.widget_task_due, row.due)
+                views.setTextColor(R.id.widget_task_due, palette.primary)
+                views.setInt(R.id.widget_due_icon, "setColorFilter", palette.primary)
+                views.setViewVisibility(R.id.widget_due_container, View.VISIBLE)
+            }
+            if (row.subtasks.isBlank()) {
+                views.setViewVisibility(R.id.widget_subtasks_container, View.GONE)
+            } else {
+                views.setTextViewText(R.id.widget_task_subtasks, row.subtasks)
+                views.setTextColor(R.id.widget_task_subtasks, palette.primary)
+                views.setInt(R.id.widget_subtasks_icon, "setColorFilter", palette.primary)
+                views.setViewVisibility(R.id.widget_subtasks_container, View.VISIBLE)
+            }
         }
 
         if (row.completed) {
@@ -78,6 +91,7 @@ internal data class WidgetTaskRow(
     val id: String,
     val title: String,
     val due: String,
+    val subtasks: String,
     val completed: Boolean,
 ) {
     companion object {
@@ -91,6 +105,7 @@ internal data class WidgetTaskRow(
                     id = id,
                     title = item.optString("title", "Task"),
                     due = item.optString("due", ""),
+                    subtasks = item.optString("subtasks", ""),
                     completed = item.optBoolean("completed", false),
                 )
             }

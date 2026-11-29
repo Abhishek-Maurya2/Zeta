@@ -1,8 +1,17 @@
 package com.abhishek.zeta.zeta
 
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.RingtoneManager
+import android.media.ToneGenerator
+import android.os.Build
 import android.os.Bundle
+import android.view.View
 import androidx.activity.enableEdgeToEdge
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -10,6 +19,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterFragmentActivity() {
     private val CHANNEL = "zeta/android_shortcuts"
     private val WIDGET_CHANNEL = "zeta/tasks_widget"
+    private val POMODORO_SOUND_CHANNEL = "zeta/pomodoro_sound"
     private var initialShortcut: String? = null
     private var initialWidgetAction: Map<String, String>? = null
     private var channel: MethodChannel? = null
@@ -20,6 +30,43 @@ class MainActivity : FlutterFragmentActivity() {
         extractShortcut(intent)
         extractWidgetAction(intent)
         super.onCreate(savedInstanceState)
+        configureDesktopWindowInsets()
+    }
+
+    private fun isDesktopOrWindowedMode(insets: WindowInsetsCompat): Boolean {
+        val inMultiWindow =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode
+        val isPcOrChromeOs =
+            packageManager.hasSystemFeature("org.chromium.arc") ||
+                packageManager.hasSystemFeature("org.chromium.arc.device_management") ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
+                    packageManager.hasSystemFeature(PackageManager.FEATURE_PC))
+        val hasCaptionBar =
+            insets.getInsets(WindowInsetsCompat.Type.captionBar()).top > 0
+        return inMultiWindow || isPcOrChromeOs || hasCaptionBar
+    }
+
+    private fun configureDesktopWindowInsets() {
+        val contentView = findViewById<View>(android.R.id.content) ?: return
+        ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, insets ->
+            if (!isDesktopOrWindowedMode(insets)) {
+                return@setOnApplyWindowInsetsListener ViewCompat.onApplyWindowInsets(view, insets)
+            }
+
+            val statusBars = insets.getInsets(WindowInsetsCompat.Type.statusBars())
+            val captionBar = insets.getInsets(WindowInsetsCompat.Type.captionBar())
+            val adjusted = WindowInsetsCompat.Builder(insets)
+                .setInsets(
+                    WindowInsetsCompat.Type.statusBars(),
+                    Insets.of(statusBars.left, 0, statusBars.right, statusBars.bottom),
+                )
+                .setInsets(
+                    WindowInsetsCompat.Type.captionBar(),
+                    Insets.of(captionBar.left, 0, captionBar.right, captionBar.bottom),
+                )
+                .build()
+            ViewCompat.onApplyWindowInsets(view, adjusted)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -117,6 +164,16 @@ class MainActivity : FlutterFragmentActivity() {
             }
         }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, POMODORO_SOUND_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "playCompletionChime") {
+                    playCompletionChime()
+                    result.success(null)
+                } else {
+                    result.notImplemented()
+                }
+            }
+
         // If a shortcut was captured during cold start before engine attached, dispatch it
         if (initialShortcut != null) {
             channel?.invokeMethod("onShortcut", initialShortcut)
@@ -128,6 +185,27 @@ class MainActivity : FlutterFragmentActivity() {
             activeWidgetChannel = null
         }
         super.onDestroy()
+    }
+
+    private fun playCompletionChime() {
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            val ringtone = uri?.let { RingtoneManager.getRingtone(applicationContext, it) }
+            if (ringtone != null) {
+                ringtone.play()
+                return
+            }
+        } catch (_: Exception) {
+            // Fall through to ToneGenerator fallback.
+        }
+
+        try {
+            val toneGen = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
+            toneGen.startTone(ToneGenerator.TONE_PROP_BEEP2, 350)
+        } catch (_: Exception) {
+            // Ignore if audio hardware is unavailable.
+        }
     }
 
     companion object {

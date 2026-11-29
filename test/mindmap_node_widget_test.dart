@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart' as m_ui;
 import 'package:provider/provider.dart';
 import 'package:zeta/pages/space/components/mindmap_node_widget.dart';
@@ -223,6 +224,39 @@ void main() {
       final m_ui.TextField textField = tester.widget(textFieldFinder);
       expect(textField.maxLines, equals(10));
       expect(textField.minLines, equals(1));
+    });
+
+    testWidgets('collapse/expand pill is rendered as a vertical pill', (tester) async {
+      final spaceProvider = FakeSpaceProvider();
+      const node = MindMapNode(
+        id: 'node_collapse',
+        parentId: 'root',
+        orderIndex: 0,
+        content: 'Collapsible Topic',
+        isCollapsed: false,
+      );
+
+      await tester.pumpWidget(
+        buildNodeTestWidget(
+          node: node,
+          bounds: const Rect.fromLTWH(100, 100, 240, 52),
+          spaceProvider: spaceProvider,
+          hasChildren: true,
+          childCount: 2,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final pillIconFinder = find.byIcon(Symbols.chevron_left_rounded);
+      expect(pillIconFinder, findsOneWidget);
+      expect(tester.widget<Icon>(pillIconFinder).fill, 1.0);
+
+      final pillContainerFinder = find.ancestor(
+        of: pillIconFinder,
+        matching: find.byType(Container),
+      ).first;
+      final pillSize = tester.getSize(pillContainerFinder);
+      expect(pillSize.height, greaterThan(pillSize.width));
     });
   });
 }

@@ -1,8 +1,12 @@
 #include "flutter_window.h"
 
+#include <cmath>
+#include <cstdint>
 #include <dwmapi.h>
+#include <mmsystem.h>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "flutter/generated_plugin_registrant.h"
 #include "jump_list.h"
@@ -244,6 +248,82 @@ bool FlutterWindow::OnCreate() {
         if (call.method_name() == "setupJumpList") {
           bool ok = jump_list::SetupTaskbarJumpList();
           result->Success(flutter::EncodableValue(ok));
+        } else {
+          result->NotImplemented();
+        }
+      });
+
+  pomodoro_sound_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "zeta/pomodoro_sound",
+          &flutter::StandardMethodCodec::GetInstance());
+
+  pomodoro_sound_channel_->SetMethodCallHandler(
+      [](const auto& call, auto result) {
+        if (call.method_name() == "playCompletionChime") {
+          static const std::vector<uint8_t> kChimeWav = []() {
+            constexpr int kSampleRate = 44100;
+            constexpr double kDurationSec = 0.45;
+            constexpr int kNumSamples =
+                static_cast<int>(kSampleRate * kDurationSec);
+            constexpr int kDataBytes = kNumSamples * 2;
+            constexpr int kChunkSize = 36 + kDataBytes;
+            constexpr double kTwoPi = 6.283185307179586;
+
+            std::vector<uint8_t> wav;
+            wav.reserve(44 + kDataBytes);
+            auto push32 = [&](uint32_t v) {
+              wav.push_back(static_cast<uint8_t>(v & 0xFF));
+              wav.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+              wav.push_back(static_cast<uint8_t>((v >> 16) & 0xFF));
+              wav.push_back(static_cast<uint8_t>((v >> 24) & 0xFF));
+            };
+            auto push16 = [&](uint16_t v) {
+              wav.push_back(static_cast<uint8_t>(v & 0xFF));
+              wav.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+            };
+
+            // RIFF header
+            wav.insert(wav.end(), {'R', 'I', 'F', 'F'});
+            push32(static_cast<uint32_t>(kChunkSize));
+            wav.insert(wav.end(), {'W', 'A', 'V', 'E'});
+            // fmt chunk
+            wav.insert(wav.end(), {'f', 'm', 't', ' '});
+            push32(16);
+            push16(1);  // PCM
+            push16(1);  // Mono
+            push32(kSampleRate);
+            push32(kSampleRate * 2);
+            push16(2);
+            push16(16);
+            // data chunk
+            wav.insert(wav.end(), {'d', 'a', 't', 'a'});
+            push32(static_cast<uint32_t>(kDataBytes));
+
+            for (int i = 0; i < kNumSamples; ++i) {
+              double t = static_cast<double>(i) / kSampleRate;
+              double sample = 0.0;
+              // Note 1: C6 (1046.5 Hz)
+              if (t < 0.22) {
+                double env = std::min(1.0, t / 0.01) * std::exp(-t * 14.0);
+                sample += 0.30 * env * std::sin(kTwoPi * 1046.50 * t);
+              }
+              // Note 2: E6 (1318.51 Hz)
+              if (t >= 0.12) {
+                double t2 = t - 0.12;
+                double env = std::min(1.0, t2 / 0.01) * std::exp(-t2 * 9.0);
+                sample += 0.35 * env * std::sin(kTwoPi * 1318.51 * t2);
+              }
+              int16_t pcm = static_cast<int16_t>(
+                  std::max(-1.0, std::min(1.0, sample)) * 32767.0);
+              push16(static_cast<uint16_t>(pcm));
+            }
+            return wav;
+          }();
+
+          PlaySoundW(reinterpret_cast<LPCWSTR>(kChimeWav.data()), nullptr,
+                     SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+          result->Success();
         } else {
           result->NotImplemented();
         }

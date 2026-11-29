@@ -145,7 +145,9 @@ class UpdateProvider extends ChangeNotifier {
       await install();
     } catch (e) {
       if (e is DioException && e.type == DioExceptionType.cancel) {
-        _status = UpdateStatus.updateAvailable;
+        _status = info.isUpdateAvailable
+            ? UpdateStatus.updateAvailable
+            : UpdateStatus.upToDate;
         _downloadProgress = null;
       } else {
         _status = UpdateStatus.error;
@@ -156,6 +158,21 @@ class UpdateProvider extends ChangeNotifier {
     } finally {
       _cancelToken = null;
     }
+  }
+
+  /// Redownloads the latest release package and launches the installer,
+  /// even when the app is already on the latest version.
+  Future<void> redownloadAndInstall() async {
+    if (_status == UpdateStatus.downloading || _status == UpdateStatus.checking) {
+      return;
+    }
+
+    if (_updateInfo == null) {
+      await checkForUpdates(silent: false);
+      if (_updateInfo == null || _status == UpdateStatus.error) return;
+    }
+
+    await startDownload();
   }
 
   /// Cancels an active download.

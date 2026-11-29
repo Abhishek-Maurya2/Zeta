@@ -87,6 +87,7 @@ class TasksDismissibleList extends StatelessWidget {
         isSelected: isSelected,
         isSelectionMode: isSelectionMode,
         moveChipsToTrailing: true,
+        titleMaxLines: 2,
         onToggle: isSelectionMode
             ? () {
                 ZetaHaptics.selection();

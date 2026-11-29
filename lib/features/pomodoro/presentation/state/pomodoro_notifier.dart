@@ -1,10 +1,9 @@
 import 'dart:async';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../models/pomodoro.dart';
-import '../../../../utils/haptics.dart';
+import '../../../../services/pomodoro_alert_service.dart';
 import '../../data/pomodoro_preferences.dart';
 import '../../data/pomodoro_repository.dart';
 
@@ -336,10 +335,11 @@ class PomodoroNotifier extends StateNotifier<PomodoroState>
   }
 
   void _handleSessionComplete() {
-    if (state.settings.soundNotification) {
-      SystemSound.play(SystemSoundType.alert);
-    }
-    ZetaHaptics.heavy();
+    unawaited(
+      PomodoroAlertService.playSessionComplete(
+        soundEnabled: state.settings.soundNotification,
+      ),
+    );
 
     final item = state.currentSession;
     if (item != null) {

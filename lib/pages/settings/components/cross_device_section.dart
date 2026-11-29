@@ -191,6 +191,7 @@ class _CrossDeviceSectionState extends State<CrossDeviceSection> {
                   ? colorScheme.primaryContainer
                   : colorScheme.surfaceContainerHighest,
               itemCount: 1,
+              onTap: (_) => _toggleMaster(!_enabled),
               itemBuilder: (context, index) => M3EListItem(
                 leading: Icon(
                   _enabled
@@ -285,6 +286,20 @@ class _CrossDeviceSectionState extends State<CrossDeviceSection> {
               gap: 3,
               color: colorScheme.surfaceContainerLowest,
               itemCount: 4 + (isWindows ? 1 : 0),
+              onTap: (index) {
+                if (!_enabled) return;
+                if (index == 0) {
+                  _handleEditDeviceName();
+                } else if (isWindows && index == 2) {
+                  _toggleToasts(!_showToasts);
+                } else if (index == (isWindows ? 3 : 2)) {
+                  if (_crossDevice.isQuotaSaverActive.value) {
+                    _crossDevice.recordUserActivity();
+                  }
+                } else if (index == (isWindows ? 4 : 3)) {
+                  _handleTestResume();
+                }
+              },
               itemBuilder: (context, index) {
                 final items = <Widget>[
                   // Device Name Tile
@@ -395,6 +410,13 @@ class _CrossDeviceSectionState extends State<CrossDeviceSection> {
                 gap: 3,
                 color: colorScheme.surfaceContainerLowest,
                 itemCount: 2,
+                onTap: (index) {
+                  if (index == 0) {
+                    _toggleMinimizeToTray(!_minimizeToTray);
+                  } else if (index == 1 && !_startupLoading) {
+                    _toggleStartupOnBoot(!_startupEnabled);
+                  }
+                },
                 itemBuilder: (context, index) => index == 0
                     ? M3EListItem(
                         leading: const Icon(Icons.visibility_off_outlined),

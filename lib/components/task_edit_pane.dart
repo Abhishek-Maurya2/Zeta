@@ -971,7 +971,7 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
     final isCompact = ZetaWindowSizeClass.of(context).isCompact;
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
       child: Stack(
         children: [
           Column(
@@ -1498,7 +1498,7 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
           ),
           // ─── Footer Buttons ───
           Positioned(
-            bottom: 0,
+            bottom: 5,
             left: 0,
             right: 0,
             child: Wrap(
@@ -1535,8 +1535,8 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
                   onPressed: _handleSave,
                   iconData: isEditing ? Icons.check_rounded : Icons.add_rounded,
                   label: isEditing ? 'Save' : 'Create',
-                  backgroundColor: colorScheme.success,
-                  foregroundColor: colorScheme.onSuccess,
+                  backgroundColor: colorScheme.onSuccess,
+                  foregroundColor: colorScheme.success,
                   boldIcon: true,
                 ),
               ],

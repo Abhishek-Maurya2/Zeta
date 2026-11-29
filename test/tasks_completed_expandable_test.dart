@@ -156,5 +156,44 @@ void main() {
     CrossDeviceService.instance.dispose();
     await tester.pump(const Duration(minutes: 5));
   });
+
+  testWidgets('pending tab shows only tasks with due dates and excludes ones without it',
+      (tester) async {
+    final taskProvider = TaskProvider();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<TaskProvider>.value(value: taskProvider),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: TasksPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await taskProvider.addTask(title: 'Scheduled Task', dueDate: '2026-12-01');
+    await taskProvider.addTask(title: 'Unscheduled Task');
+    await tester.pumpAndSettle();
+
+    // All tab shows both tasks and Pending tab shows count 1
+    expect(find.text('All (2)'), findsWidgets);
+    expect(find.text('Pending (1)'), findsWidgets);
+    expect(find.text('Scheduled Task'), findsOneWidget);
+    expect(find.text('Unscheduled Task'), findsOneWidget);
+
+    // Switch to Pending tab
+    await tester.tap(find.text('Pending (1)').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Scheduled Task'), findsOneWidget);
+    expect(find.text('Unscheduled Task'), findsNothing);
+
+    CrossDeviceService.instance.dispose();
+    await tester.pump(const Duration(minutes: 5));
+  });
 }
 

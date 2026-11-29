@@ -24,7 +24,7 @@ void main() {
     ],
   );
 
-  Widget buildTestCard({required double width, required Task task, bool? moveChipsToTrailing}) {
+  Widget buildTestCard({required double width, required Task task, bool? moveChipsToTrailing, int? titleMaxLines}) {
     return MaterialApp(
       home: Scaffold(
         body: Center(
@@ -35,6 +35,7 @@ void main() {
               child: TaskCardItem(
                 task: task,
                 moveChipsToTrailing: moveChipsToTrailing ?? true,
+                titleMaxLines: titleMaxLines,
                 onToggleExpand: () {},
               ),
             ),
@@ -165,5 +166,23 @@ void main() {
 
     // Chip should be trailing (to the right of the title)
     expect(chipRect.left, greaterThan(titleRect.right));
+  });
+
+  testWidgets('titleMaxLines limits title to 2 lines with ellipsis across screen sizes',
+      (tester) async {
+    for (final width in [400.0, 1000.0]) {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        buildTestCard(width: width, task: sampleTask, titleMaxLines: 2),
+      );
+      await tester.pumpAndSettle();
+
+      final titleText = tester.widget<Text>(find.text(sampleTask.title));
+      expect(titleText.maxLines, 2);
+      expect(titleText.overflow, TextOverflow.ellipsis);
+    }
   });
 }

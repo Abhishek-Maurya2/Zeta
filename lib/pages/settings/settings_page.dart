@@ -408,8 +408,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               leading: Icon(
                 isSelected ? category.selectedIcon : category.icon,
                 fill: isSelected ? 1 : 0,
-                weight: 700,
-                size: 27,
+                weight: 600,
+                size: 25,
               ),
               headline: category.label,
               supportingText: category.description,

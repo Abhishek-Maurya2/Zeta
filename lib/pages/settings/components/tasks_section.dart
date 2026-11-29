@@ -30,6 +30,15 @@ class TasksSection extends StatelessWidget {
                 return M3EList(
                   color: colorScheme.surfaceContainerLowest,
                   itemCount: 1,
+                  onTap: (_) {
+                    final val = !taskProvider.swapSwipeActions;
+                    taskProvider.setSwapSwipeActions(val);
+                    onToast?.call(
+                      val
+                          ? 'Swipe actions reversed'
+                          : 'Swipe actions restored to default',
+                    );
+                  },
                   itemBuilder: (context, index) {
                     return M3EListItem(
                       leading: Icon(
@@ -70,6 +79,19 @@ class TasksSection extends StatelessWidget {
                   color: colorScheme.surfaceContainerLowest,
                   itemCount: 2,
                   gap: 3,
+                  onTap: (index) {
+                    if (index == 0) {
+                      taskProvider.setCompletedSortBy(
+                        CompletedTaskSortOption.newestFirst,
+                      );
+                      onToast?.call('Completed tasks sorted newest first');
+                    } else {
+                      taskProvider.setCompletedSortBy(
+                        CompletedTaskSortOption.oldestFirst,
+                      );
+                      onToast?.call('Completed tasks sorted oldest first');
+                    }
+                  },
                   itemBuilder: (context, index) {
                     if (index == 0) {
                       final isSelected =

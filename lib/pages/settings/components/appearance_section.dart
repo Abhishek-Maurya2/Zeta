@@ -386,6 +386,19 @@ class AppearanceSection extends StatelessWidget {
                   color: colorScheme.surfaceContainerLowest,
                   itemCount: themeItems.length,
                   gap: 3,
+                  onTap: (index) {
+                    if (index == 0) {
+                      final val = !themeProvider.useSystemColor;
+                      themeProvider.setUseSystemColor(val);
+                      onToast?.call(
+                        val
+                            ? 'Using system accent colour'
+                            : 'Using palette seed preset',
+                      );
+                    } else if (index == 1 && !themeProvider.useSystemColor) {
+                      _showColorSheet(context, themeProvider);
+                    }
+                  },
                   itemBuilder: (context, index) => themeItems[index],
                 );
               },
@@ -401,6 +414,35 @@ class AppearanceSection extends StatelessWidget {
               color: colorScheme.surfaceContainerLowest,
               itemCount: 3,
               gap: 3,
+              onTap: (index) {
+                switch (index) {
+                  case 0:
+                    final val = !themeProvider.animations;
+                    themeProvider.setAnimations(val);
+                    onToast?.call(
+                      val ? 'Animations enabled' : 'Animations disabled',
+                    );
+                    break;
+                  case 1:
+                    final val = !themeProvider.highContrast;
+                    themeProvider.setHighContrast(val);
+                    onToast?.call(
+                      val
+                          ? 'High contrast enabled'
+                          : 'High contrast disabled',
+                    );
+                    break;
+                  case 2:
+                    final val = !themeProvider.compactDensity;
+                    themeProvider.setCompactDensity(val);
+                    onToast?.call(
+                      val
+                          ? 'Compact density enabled'
+                          : 'Compact density disabled',
+                    );
+                    break;
+                }
+              },
               itemBuilder: (context, index) {
                 switch (index) {
                   case 0:
@@ -476,6 +518,7 @@ class AppearanceSection extends StatelessWidget {
                 }
               },
             ),
+            const SizedBox(height: 25),
           ],
         ),
       ),

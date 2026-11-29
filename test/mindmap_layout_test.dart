@@ -448,5 +448,44 @@ void main() {
       expect(result.edges.length, equals(1));
       expect(result.edges.first.isVertical, isTrue);
     });
+
+    test('balanced (dual-sided) mode aligns left root edges to root left and right root edges to pill', () {
+      const mindMap = MindMap(
+        id: 'mm_balanced',
+        title: 'Balanced MindMap',
+        createdAtMs: 1000,
+        updatedAtMs: 1000,
+        layoutType: 'balanced',
+        nodes: [
+          MindMapNode(id: 'root', parentId: null, orderIndex: 0, content: 'Plan'),
+          MindMapNode(id: 'c1', parentId: 'root', orderIndex: 0, content: 'GS 1'),
+          MindMapNode(id: 'c2', parentId: 'root', orderIndex: 1, content: 'GS 2'),
+          MindMapNode(id: 'gc2', parentId: 'c2', orderIndex: 0, content: 'GS 2a'),
+        ],
+      );
+
+      final result = MindMapLayoutEngine.computeLayout(
+        mindMap: mindMap,
+        defaultEdgeColor: Colors.blue,
+      );
+
+      final rootBounds = result.nodeBounds['root']!;
+      final c2Bounds = result.nodeBounds['c2']!;
+      final rightEdge = result.edges.firstWhere((e) => e.targetId == 'c1');
+      final leftRootEdge = result.edges.firstWhere((e) => e.targetId == 'c2');
+      final leftChildEdge = result.edges.firstWhere((e) => e.targetId == 'gc2');
+
+      // Right-side root edge starts after the right-side collapse pill (gap 6 + pillWidth 20 = 26)
+      expect(rightEdge.startPoint.dx, closeTo(rootBounds.right + 26.0, 0.01));
+      expect(rightEdge.startPoint.dy, closeTo(rootBounds.center.dy, 0.01));
+
+      // Left-side root edge starts directly at rootBounds.left (no pill on root's left)
+      expect(leftRootEdge.startPoint.dx, closeTo(rootBounds.left, 0.01));
+      expect(leftRootEdge.startPoint.dy, closeTo(rootBounds.center.dy, 0.01));
+
+      // Left-side child edge starts after c2's left-side collapse pill
+      expect(leftChildEdge.startPoint.dx, closeTo(c2Bounds.left - 26.0, 0.01));
+      expect(leftChildEdge.startPoint.dy, closeTo(c2Bounds.center.dy, 0.01));
+    });
   });
 }

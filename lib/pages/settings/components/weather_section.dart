@@ -272,6 +272,16 @@ class _WeatherSectionState extends State<WeatherSection> {
                   ? colorScheme.primaryContainer
                   : colorScheme.surfaceContainerHighest,
               itemCount: 1,
+              onTap: (_) {
+                ZetaHaptics.light();
+                final newVal = !isMasterOn;
+                weatherProvider.setWeatherEnabled(newVal);
+                widget.onToast?.call(
+                  newVal
+                      ? 'Weather telemetry turned on'
+                      : 'Weather telemetry turned off',
+                );
+              },
               itemBuilder: (context, index) => M3EListItem(
                 headline: 'Use weather',
                 trailing: M3ESwitch(
@@ -838,6 +848,18 @@ class _WeatherSectionState extends State<WeatherSection> {
               color: colorScheme.surfaceContainerLowest,
               gap: 3,
               itemCount: 2,
+              onTap: (index) {
+                if (index == 0 && isMasterOn) {
+                  ZetaHaptics.light();
+                  final val = !weatherProvider.showWeatherInHeader;
+                  weatherProvider.setShowWeatherInHeader(val);
+                  widget.onToast?.call(
+                    val
+                        ? 'Weather header enabled on Home screen'
+                        : 'Weather header hidden on Home screen',
+                  );
+                }
+              },
               itemBuilder: (context, index) {
                 if (index == 0) {
                   return _buildSwitchTile(

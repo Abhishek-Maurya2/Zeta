@@ -259,6 +259,14 @@ class _SyncDataSectionState extends State<SyncDataSection> {
               color: _masterSyncEnabled
                   ? colorScheme.primaryContainer
                   : colorScheme.surfaceContainerHighest,
+              onTap: (_) {
+                ZetaHaptics.light();
+                final newVal = !_masterSyncEnabled;
+                _setMasterSyncEnabled(newVal);
+                widget.onToast?.call(
+                  newVal ? 'Sync turned on' : 'Sync turned off',
+                );
+              },
               itemBuilder: (context, index) => M3EListItem(
                 headline: 'Use sync',
                 trailing: M3ESwitch(
@@ -441,6 +449,18 @@ class _SyncDataSectionState extends State<SyncDataSection> {
               gap: 3,
               color: colorScheme.surfaceContainerLowest,
               itemCount: 2,
+              onTap: (index) {
+                if (index == 0) {
+                  _exportAllData(
+                    context,
+                    themeProvider,
+                    taskProvider,
+                    pomodoroProvider,
+                  );
+                } else if (index == 1) {
+                  _showImportDialog(context, themeProvider);
+                }
+              },
               itemBuilder: (context, index) {
                 if (index == 0) {
                   return M3EListItem(
@@ -508,6 +528,11 @@ class _SyncDataSectionState extends State<SyncDataSection> {
               gap: 3,
               color: colorScheme.surfaceContainerLowest,
               itemCount: 2,
+              onTap: (index) {
+                if (index == 1) {
+                  _showResetDialog(context, themeProvider);
+                }
+              },
               itemBuilder: (context, index) {
                 if (index == 0) {
                   return FutureBuilder<Map<String, dynamic>>(
@@ -579,6 +604,7 @@ class _SyncDataSectionState extends State<SyncDataSection> {
                 );
               },
             ),
+            const SizedBox(height:25),
           ],
         ),
       ),

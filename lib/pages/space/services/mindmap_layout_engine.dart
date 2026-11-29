@@ -378,11 +378,14 @@ class MindMapLayoutEngine {
       nodeColors[child.id] = branchColor;
 
       // Create procedural edge starting from the external '<' / '>' pill
-      const pillOffset = 28.0;
+      // (In balanced/dual-sided mode, the root's collapse pill is only on the
+      // right side, so left-side depth-1 edges start directly at parentRect.left.)
+      const pillOffset = 26.0;
+      final effectiveStartOffset = (isLeft && depth == 1) ? 0.0 : pillOffset;
       final strokeWidth = depth == 1 ? 2.0 : 1.7;
       final startPoint = isLeft
-          ? Offset(parentRect.left - pillOffset, parentRect.center.dy)
-          : Offset(parentRect.right + pillOffset, parentRect.center.dy);
+          ? Offset(parentRect.left - effectiveStartOffset, parentRect.center.dy)
+          : Offset(parentRect.right + effectiveStartOffset, parentRect.center.dy);
       final endPoint = isLeft
           ? Offset(childRect.right, childRect.center.dy)
           : Offset(childRect.left, childRect.center.dy);

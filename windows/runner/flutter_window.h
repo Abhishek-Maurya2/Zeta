@@ -50,6 +50,9 @@ class FlutterWindow : public Win32Window {
   // Shortcuts channel for Jump List tasks and argument forwarding
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> shortcuts_channel_;
 
+  // Sound channel for Pomodoro completion chimes
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> pomodoro_sound_channel_;
+
   bool is_fullscreen_ = false;
   WINDOWPLACEMENT wp_prev_ = {sizeof(WINDOWPLACEMENT)};
   DWORD dw_prev_style_ = 0;

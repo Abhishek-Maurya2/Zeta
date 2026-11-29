@@ -128,10 +128,15 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
       final tasks = taskProvider.allTasks.where((task) => !task.completed).toList()
         ..sort(_compareTasksForWidget);
       final taskRows = tasks.map((task) {
+        final completedSubtasks = task.subtasks.where((s) => s.completed).length;
+        final subtasksLabel = task.subtasks.isEmpty
+            ? ''
+            : '$completedSubtasks/${task.subtasks.length}';
         return {
           'id': task.id,
           'title': task.title,
           'due': _formatDue(task),
+          'subtasks': subtasksLabel,
           'completed': task.completed,
         };
       }).toList();

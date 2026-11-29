@@ -1,13 +1,67 @@
-﻿import 'package:zeta/core/core.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import 'package:zeta/core/core.dart';
 
-import 'package:material_3_expressive/material_3_expressive.dart';
-import '../../../components/glass_sheet.dart';
 import '../../../components/glass_button.dart';
-import '../../../providers/pomodoro_provider.dart';
+import '../../../components/glass_sheet.dart';
 import '../../../components/settings_slider_tile.dart';
 import '../../../components/settings_switch_tile.dart';
+import '../../../models/pomodoro.dart';
+import '../../../providers/pomodoro_provider.dart';
+import '../../../theme/motion_tokens.dart';
+import '../../../utils/haptics.dart';
+
+class _RhythmPreset {
+  final String label;
+  final IconData icon;
+  final int focus;
+  final int shortBreak;
+  final int longBreak;
+  final int interval;
+
+  const _RhythmPreset({
+    required this.label,
+    required this.icon,
+    required this.focus,
+    required this.shortBreak,
+    required this.longBreak,
+    required this.interval,
+  });
+
+  bool matches(PomodoroSettings s) =>
+      s.focusDuration == focus &&
+      s.shortBreakDuration == shortBreak &&
+      s.longBreakDuration == longBreak &&
+      s.longBreakInterval == interval;
+}
+
+const _presets = [
+  _RhythmPreset(
+    label: 'Classic · 25/5',
+    icon: Icons.timelapse_rounded,
+    focus: 25,
+    shortBreak: 5,
+    longBreak: 15,
+    interval: 4,
+  ),
+  _RhythmPreset(
+    label: 'Deep · 50/10',
+    icon: Icons.bolt_rounded,
+    focus: 50,
+    shortBreak: 10,
+    longBreak: 20,
+    interval: 3,
+  ),
+  _RhythmPreset(
+    label: 'Sprint · 15/3',
+    icon: Icons.flash_on_rounded,
+    focus: 15,
+    shortBreak: 3,
+    longBreak: 10,
+    interval: 4,
+  ),
+];
 
 class PomodoroSettingsSheet extends StatelessWidget {
   const PomodoroSettingsSheet({super.key});
@@ -19,38 +73,50 @@ class PomodoroSettingsSheet extends StatelessWidget {
     );
   }
 
+  static bool _isDefault(PomodoroSettings s) {
+    const d = PomodoroSettings();
+    return s.focusDuration == d.focusDuration &&
+        s.shortBreakDuration == d.shortBreakDuration &&
+        s.longBreakDuration == d.longBreakDuration &&
+        s.longBreakInterval == d.longBreakInterval &&
+        s.countUp == d.countUp &&
+        s.autoStartBreaks == d.autoStartBreaks &&
+        s.autoStartFocus == d.autoStartFocus &&
+        s.soundNotification == d.soundNotification;
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<PomodoroProvider>();
     final settings = provider.settings;
     final colorScheme = context.colorScheme;
     final textTheme = context.textTheme;
+    final isDefault = _isDefault(settings);
+
+    final listSurface =
+        colorScheme.surfaceContainerLowest.withValues(alpha: 0.48);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Drag handle
+        // Expressive pill drag handle
         Center(
           child: Container(
-            margin: const EdgeInsets.only(top: 12, bottom: 8),
-            width: 32,
+            margin: const EdgeInsets.only(top: 12, bottom: 6),
+            width: 36,
             height: 4,
             decoration: BoxDecoration(
-              color: colorScheme.outlineVariant.withValues(
-                alpha: 0.60,
-              ),
+              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.36),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
         ),
 
-        // Header
+        // Header with live cycle summary
         Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 20,
-            vertical: 8,
-          ),
+          padding: const EdgeInsets.fromLTRB(20, 8, 16, 8),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Column(
@@ -58,15 +124,35 @@ class PomodoroSettingsSheet extends StatelessWidget {
                   children: [
                     Text(
                       'Pomodoro Settings',
-                      style: textTheme.displaySmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                      style: textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
                         color: colorScheme.onSurface,
-                        fontSize: 25,
+                        letterSpacing: -0.2,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    AnimatedSwitcher(
+                      duration: M3MotionDuration.short4,
+                      switchInCurve: M3MotionEasing.emphasizedDecelerate,
+                      switchOutCurve: M3MotionEasing.emphasizedAccelerate,
+                      child: Text(
+                        '${settings.focusDuration}m focus · '
+                        '${settings.shortBreakDuration}m break · '
+                        '${settings.longBreakDuration}m long every ${settings.longBreakInterval}',
+                        key: ValueKey(
+                          '${settings.focusDuration}-${settings.shortBreakDuration}-'
+                          '${settings.longBreakDuration}-${settings.longBreakInterval}',
+                        ),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
+              const SizedBox(width: 12),
               GlassButton.icon(
                 icon: const Icon(Icons.close_rounded),
                 iconButtonWidth: M3EIconButtonWidth.wide,
@@ -80,187 +166,159 @@ class PomodoroSettingsSheet extends StatelessWidget {
         // Scrollable Settings Content
         Flexible(
           child: ListView(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: 16,
-            ),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             children: [
-              // ─── 1. Cycle Durations (M3ESegmentedColumn) ───
-              Text(
-                'Cycle Durations',
-                style: textTheme.labelMedium?.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                  color: colorScheme.primary,
+              // ─── 1. Quick Rhythm Presets ───
+              const _SectionLabel(label: 'Quick Presets'),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < _presets.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 8),
+                      _PresetChip(
+                        preset: _presets[i],
+                        selected: _presets[i].matches(settings),
+                        onTap: () {
+                          ZetaHaptics.selection();
+                          provider.updateSettings(
+                            settings.copyWith(
+                              focusDuration: _presets[i].focus,
+                              shortBreakDuration: _presets[i].shortBreak,
+                              longBreakDuration: _presets[i].longBreak,
+                              longBreakInterval: _presets[i].interval,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(height: 12),
 
+              const SizedBox(height: 24),
+
+              // ─── 2. Cycle Durations ───
+              const _SectionLabel(label: 'Cycle Durations'),
+              const SizedBox(height: 10),
               M3EList(
-                color: colorScheme.surfaceContainerLowest
-                    .withValues(alpha: 0.45),
+                color: listSurface,
                 itemCount: 4,
                 itemBuilder: (context, index) => switch (index) {
-                  0 => _buildSliderTile(
+                  0 => SettingsSliderTile(
                       icon: Icons.psychology_rounded,
                       title: 'Focus Duration',
-                      currentLabel:
-                          '${settings.focusDuration} minutes',
+                      currentLabel: '${settings.focusDuration}m',
                       value: settings.focusDuration.toDouble(),
                       min: 5,
                       max: 90,
                       divisions: 17,
                       label: '${settings.focusDuration}m',
-                      onChanged: (val) {
-                        provider.updateSettings(
-                          settings.copyWith(focusDuration: val),
-                        );
-                      },
+                      onChanged: (val) => provider.updateSettings(
+                        settings.copyWith(focusDuration: val),
+                      ),
                     ),
-                  1 => _buildSliderTile(
+                  1 => SettingsSliderTile(
                       icon: Icons.coffee_rounded,
-                      title: 'Short Break Duration',
-                      currentLabel:
-                          '${settings.shortBreakDuration} minutes',
+                      title: 'Short Break',
+                      currentLabel: '${settings.shortBreakDuration}m',
                       value: settings.shortBreakDuration.toDouble(),
                       min: 1,
                       max: 30,
                       divisions: 29,
                       label: '${settings.shortBreakDuration}m',
-                      onChanged: (val) {
-                        provider.updateSettings(
-                          settings.copyWith(
-                            shortBreakDuration: val,
-                          ),
-                        );
-                      },
+                      onChanged: (val) => provider.updateSettings(
+                        settings.copyWith(shortBreakDuration: val),
+                      ),
                     ),
-                  2 => _buildSliderTile(
+                  2 => SettingsSliderTile(
                       icon: Icons.hotel_rounded,
-                      title: 'Long Break Duration',
-                      currentLabel:
-                          '${settings.longBreakDuration} minutes',
+                      title: 'Long Break',
+                      currentLabel: '${settings.longBreakDuration}m',
                       value: settings.longBreakDuration.toDouble(),
                       min: 5,
                       max: 60,
                       divisions: 11,
                       label: '${settings.longBreakDuration}m',
-                      onChanged: (val) {
-                        provider.updateSettings(
-                          settings.copyWith(longBreakDuration: val),
-                        );
-                      },
+                      onChanged: (val) => provider.updateSettings(
+                        settings.copyWith(longBreakDuration: val),
+                      ),
                     ),
-                  _ => _buildSliderTile(
+                  _ => SettingsSliderTile(
                       icon: Icons.repeat_rounded,
                       title: 'Long Break Interval',
-                      currentLabel:
-                          'Every ${settings.longBreakInterval} focus sessions',
+                      currentLabel: '${settings.longBreakInterval} cycles',
                       value: settings.longBreakInterval.toDouble(),
                       min: 1,
                       max: 10,
                       divisions: 9,
                       label: '${settings.longBreakInterval} cycles',
-                      onChanged: (val) {
-                        provider.updateSettings(
-                          settings.copyWith(longBreakInterval: val),
-                        );
-                      },
+                      onChanged: (val) => provider.updateSettings(
+                        settings.copyWith(longBreakInterval: val),
+                      ),
                     ),
                 },
               ),
 
               const SizedBox(height: 24),
 
-              // ─── 2. Timer Display (M3EList) ───
-              Text(
-                'Timer Display',
-                style: textTheme.labelMedium?.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                  color: colorScheme.primary,
-                ),
-              ),
-              const SizedBox(height: 12),
-
+              // ─── 3. Behavior & Alerts ───
+              const _SectionLabel(label: 'Behavior & Alerts'),
+              const SizedBox(height: 10),
               M3EList(
-                color: colorScheme.surfaceContainerLowest
-                    .withValues(alpha: 0.45),
-                itemCount: 1,
-                itemBuilder: (context, index) => _buildSwitchTile(
-                  icon: Icons.timer_outlined,
-                  title: 'Count up timer',
-                  subtitle: 'Count up elapsed time instead of counting down',
-                  value: settings.countUp,
-                  selectedIcon: const Icon(
-                    Icons.arrow_upward_rounded,
-                  ),
-                  unselectedIcon: const Icon(
-                    Icons.arrow_downward_rounded,
-                  ),
-                  onChanged: (val) {
-                    provider.updateSettings(
-                      settings.copyWith(countUp: val),
-                    );
-                  },
-                ),
-              ),
-
-              const SizedBox(height: 24),
-
-              // ─── 3. Automation & Sound (M3EList) ───
-              Text(
-                'Automation & Sound',
-                style: textTheme.labelMedium?.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.5,
-                  color: colorScheme.primary,
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              M3EList(
-                color: colorScheme.surfaceContainerLowest
-                    .withValues(alpha: 0.45),
-                itemCount: 3,
+                color: listSurface,
+                itemCount: 4,
                 itemBuilder: (context, index) => switch (index) {
-                  0 => _buildSwitchTile(
+                  0 => SettingsSwitchTile(
+                      icon: Icons.timer_outlined,
+                      title: 'Count up timer',
+                      subtitle: 'Track elapsed time instead of counting down',
+                      value: settings.countUp,
+                      selectedIcon: const Icon(Icons.arrow_upward_rounded),
+                      unselectedIcon: const Icon(Icons.arrow_downward_rounded),
+                      onChanged: (val) {
+                        ZetaHaptics.light();
+                        provider.updateSettings(settings.copyWith(countUp: val));
+                      },
+                    ),
+                  1 => SettingsSwitchTile(
                       icon: Icons.play_arrow_rounded,
                       title: 'Auto-start breaks',
-                      subtitle: 'Automatically start break timer when focus session finishes',
+                      subtitle: 'Begin break automatically after focus finishes',
                       value: settings.autoStartBreaks,
+                      selectedIcon: const Icon(Icons.check_rounded),
+                      unselectedIcon: const Icon(Icons.close_rounded),
                       onChanged: (val) {
+                        ZetaHaptics.light();
                         provider.updateSettings(
                           settings.copyWith(autoStartBreaks: val),
                         );
                       },
                     ),
-                  1 => _buildSwitchTile(
+                  2 => SettingsSwitchTile(
                       icon: Icons.fast_forward_rounded,
-                      title: 'Auto-start focus sessions',
-                      subtitle: 'Automatically start focus timer when break finishes',
+                      title: 'Auto-start focus',
+                      subtitle: 'Begin focus automatically after break finishes',
                       value: settings.autoStartFocus,
+                      selectedIcon: const Icon(Icons.check_rounded),
+                      unselectedIcon: const Icon(Icons.close_rounded),
                       onChanged: (val) {
+                        ZetaHaptics.light();
                         provider.updateSettings(
                           settings.copyWith(autoStartFocus: val),
                         );
                       },
                     ),
-                  _ => _buildSwitchTile(
+                  _ => SettingsSwitchTile(
                       icon: Icons.volume_up_rounded,
                       title: 'Sound alerts',
-                      subtitle: 'Play audio chime and vibration when session completes',
+                      subtitle: 'Play chime and vibrate when a session ends',
                       value: settings.soundNotification,
-                      selectedIcon: const Icon(
-                        Icons.volume_up_rounded,
-                      ),
-                      unselectedIcon: const Icon(
-                        Icons.volume_off_rounded,
-                      ),
+                      selectedIcon: const Icon(Icons.volume_up_rounded),
+                      unselectedIcon: const Icon(Icons.volume_off_rounded),
                       onChanged: (val) {
+                        ZetaHaptics.light();
                         provider.updateSettings(
                           settings.copyWith(soundNotification: val),
                         );
@@ -269,79 +327,129 @@ class PomodoroSettingsSheet extends StatelessWidget {
                 },
               ),
 
-              const SizedBox(height: 20),
-
-              Align(
-                alignment: Alignment.centerLeft,
-                child: M3EButton(
-                  size: M3EButtonSize.sm,
-                  style: M3EButtonStyle.tonal,
-                  icon: Icon(
-                    Icons.restore_rounded,
-                    size: 20,
-                    color: colorScheme.onSecondaryContainer,
-                  ),
-                  onPressed: () =>
-                      provider.resetToDefaultSettings(),
-                  label: Text(
-                    'Reset to Defaults',
-                    style: textTheme.labelMedium?.copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onSecondaryContainer,
-                    ),
-                  ),
+              // ─── 4. Reset to Defaults (animated visibility) ───
+              AnimatedSize(
+                duration: M3MotionDuration.medium1,
+                curve: M3MotionEasing.emphasized,
+                alignment: Alignment.topCenter,
+                child: AnimatedSwitcher(
+                  duration: M3MotionDuration.medium1,
+                  switchInCurve: M3MotionEasing.emphasizedDecelerate,
+                  switchOutCurve: M3MotionEasing.emphasizedAccelerate,
+                  child: isDefault
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          key: const ValueKey('reset_button'),
+                          padding: const EdgeInsets.only(top: 20),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: M3EButton(
+                              size: M3EButtonSize.sm,
+                              style: M3EButtonStyle.tonal,
+                              icon: Icon(
+                                Icons.restore_rounded,
+                                size: 18,
+                                color: colorScheme.onSecondaryContainer,
+                              ),
+                              onPressed: () {
+                                ZetaHaptics.medium();
+                                provider.resetToDefaultSettings();
+                              },
+                              label: Text(
+                                'Reset to Defaults',
+                                style: textTheme.labelLarge?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                  color: colorScheme.onSecondaryContainer,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                 ),
               ),
-              const SizedBox(height: 24),
             ],
           ),
         ),
       ],
     );
   }
+}
 
-  Widget _buildSliderTile({
-    required IconData icon,
-    required String title,
-    required String currentLabel,
-    required double value,
-    required double min,
-    required double max,
-    required int divisions,
-    required String label,
-    required ValueChanged<int> onChanged,
-  }) {
-    return SettingsSliderTile(
-      icon: icon,
-      title: title,
-      currentLabel: currentLabel,
-      value: value,
-      min: min,
-      max: max,
-      divisions: divisions,
-      label: label,
-      onChanged: onChanged,
+class _SectionLabel extends StatelessWidget {
+  final String label;
+
+  const _SectionLabel({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      label,
+      style: context.textTheme.titleSmall?.copyWith(
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0.2,
+        color: context.colorScheme.primary,
+      ),
     );
   }
+}
 
-  Widget _buildSwitchTile({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-    Widget? selectedIcon,
-    Widget? unselectedIcon,
-  }) {
-    return SettingsSwitchTile(
-      icon: icon,
-      title: title,
-      subtitle: subtitle,
-      value: value,
-      onChanged: onChanged,
-      selectedIcon: selectedIcon ?? const Icon(Icons.check_rounded),
-      unselectedIcon: unselectedIcon ?? const Icon(Icons.close_rounded),
+class _PresetChip extends StatelessWidget {
+  final _RhythmPreset preset;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _PresetChip({
+    required this.preset,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final textTheme = context.textTheme;
+    final bgColor = selected
+        ? colorScheme.primaryContainer
+        : colorScheme.surfaceContainerLowest.withValues(alpha: 0.55);
+    final fgColor = selected
+        ? colorScheme.onPrimaryContainer
+        : colorScheme.onSurfaceVariant;
+    final borderRadius = BorderRadius.circular(selected ? 12 : 20);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: borderRadius,
+        child: AnimatedContainer(
+          duration: M3MotionDuration.medium1,
+          curve: M3MotionEasing.emphasized,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: borderRadius,
+            border: selected
+                ? null
+                : Border.all(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+                  ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(preset.icon, size: 16, color: fgColor),
+              const SizedBox(width: 6),
+              Text(
+                preset.label,
+                style: textTheme.labelLarge?.copyWith(
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  color: fgColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

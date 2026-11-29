@@ -289,7 +289,8 @@ class _MindMapNodeWidgetState extends State<MindMapNodeWidget> {
 
   Widget _buildCollapsePill(BuildContext context, SpaceProvider provider) {
     const hitMargin = MindMapNodeMetrics.hitMargin;
-    const pillSize = 22.0;
+    const pillWidth = 40.0;
+    const pillHeight = 50.0;
     const gap = 6.0;
     final isCollapsed = widget.node.isCollapsed;
     final fgColor =
@@ -301,29 +302,29 @@ class _MindMapNodeWidgetState extends State<MindMapNodeWidget> {
     final IconData chevron;
     if (widget.isVertical) {
       chevron = isCollapsed
-          ? Icons.keyboard_arrow_down_rounded
-          : Icons.keyboard_arrow_up_rounded;
+          ? Symbols.keyboard_arrow_down_rounded
+          : Symbols.keyboard_arrow_up_rounded;
     } else if (widget.isLeft) {
       chevron = isCollapsed
-          ? Icons.chevron_left_rounded
-          : Icons.chevron_right_rounded;
+          ? Symbols.chevron_left_rounded
+          : Symbols.chevron_right_rounded;
     } else {
       chevron = isCollapsed
-          ? Icons.chevron_right_rounded
-          : Icons.chevron_left_rounded;
+          ? Symbols.chevron_right_rounded
+          : Symbols.chevron_left_rounded;
     }
 
     final double left;
     final double top;
     if (widget.isVertical) {
-      left = hitMargin + (widget.bounds.width - pillSize) / 2;
+      left = hitMargin + (widget.bounds.width - pillWidth) / 2;
       top = hitMargin + widget.bounds.height + gap;
     } else if (widget.isLeft) {
-      left = hitMargin - gap - pillSize;
-      top = hitMargin + (widget.bounds.height - pillSize) / 2;
+      left = hitMargin - gap - pillWidth;
+      top = hitMargin + (widget.bounds.height - pillHeight) / 2;
     } else {
       left = hitMargin + widget.bounds.width + gap;
-      top = hitMargin + (widget.bounds.height - pillSize) / 2;
+      top = hitMargin + (widget.bounds.height - pillHeight) / 2;
     }
 
     return Positioned(
@@ -340,14 +341,14 @@ class _MindMapNodeWidgetState extends State<MindMapNodeWidget> {
             provider.toggleNodeCollapsed(widget.node.id);
           },
           child: Container(
-            width: pillSize,
-            height: pillSize,
+            width: widget.isVertical ? pillHeight : pillWidth,
+            height: widget.isVertical ? pillWidth : pillHeight,
             decoration: BoxDecoration(
               color: widget.branchColor,
-              shape: BoxShape.circle,
+              borderRadius: BorderRadius.circular(pillWidth / 2),
             ),
             alignment: Alignment.center,
-            child: Icon(chevron, size: 16, color: fgColor),
+            child: Icon(chevron, size: 27, fill: 1, color: fgColor),
           ),
         ),
       ),

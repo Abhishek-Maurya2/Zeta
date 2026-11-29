@@ -166,6 +166,9 @@ class _TasksPageState extends State<TasksPage> {
     final isCompact = sizeClass.isCompact;
 
     final pending = taskProvider.pendingTasks;
+    final pendingWithDueDate = pending
+        .where((t) => t.dueDate != null && t.dueDate!.trim().isNotEmpty)
+        .toList();
     final completed = taskProvider.completedTasks;
     final filter = taskProvider.filter;
     final isSearching = taskProvider.searchQuery.isNotEmpty;
@@ -238,7 +241,7 @@ class _TasksPageState extends State<TasksPage> {
                             TasksFilterBar(
                               filter: filter,
                               totalCount: totalCount,
-                              pendingCount: pending.length,
+                              pendingCount: pendingWithDueDate.length,
                               sortBy: taskProvider.sortBy,
                               onFilterChanged: (newFilter) =>
                                   taskProvider.setFilter(newFilter),
@@ -255,7 +258,7 @@ class _TasksPageState extends State<TasksPage> {
 
                       // 2. Task List Section
                       if (filter == TaskFilter.pending) ...[
-                        if (pending.isEmpty)
+                        if (pendingWithDueDate.isEmpty)
                           SliverToBoxAdapter(
                             child: TasksEmptyView(
                               filter: filter,
@@ -269,7 +272,7 @@ class _TasksPageState extends State<TasksPage> {
                           SliverToBoxAdapter(
                             child: TasksDismissibleList(
                               key: const ValueKey('pending_tasks_list'),
-                              tasks: pending,
+                              tasks: pendingWithDueDate,
                               provider: taskProvider,
                               onContextMenu: _showContextMenu,
                             ),

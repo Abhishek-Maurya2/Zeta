@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/pomodoro.dart';
+import '../services/pomodoro_alert_service.dart';
 import '../services/preferences_service.dart';
-import '../utils/haptics.dart';
 import '../utils/performance_trace.dart';
 import '../repositories/pomodoro_repository.dart';
 
@@ -422,11 +421,11 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   void _onSessionComplete() {
     pauseTimer();
-    // Haptic & Sound notification
-    if (_settings.soundNotification) {
-      SystemSound.play(SystemSoundType.alert);
-    }
-    ZetaHaptics.heavy();
+    unawaited(
+      PomodoroAlertService.playSessionComplete(
+        soundEnabled: _settings.soundNotification,
+      ),
+    );
 
     // Log the completed session
     final currentItem = currentSession;

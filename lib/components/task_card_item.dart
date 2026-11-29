@@ -30,6 +30,7 @@ class TaskCardItem extends StatefulWidget {
   final Widget? trailing;
   final List<Widget>? extraChips;
   final bool? moveChipsToTrailing;
+  final int? titleMaxLines;
 
   const TaskCardItem({
     super.key,
@@ -50,6 +51,7 @@ class TaskCardItem extends StatefulWidget {
     this.trailing,
     this.extraChips,
     this.moveChipsToTrailing,
+    this.titleMaxLines,
   });
 
   @override
@@ -95,6 +97,8 @@ class _TaskCardItemState extends State<TaskCardItem> {
     final shouldTrailingChips =
         (moveChipsToTrailing ?? (trailing == null && !isDeleted)) &&
         isLargeScreen;
+    final effectiveTitleMaxLines =
+        widget.titleMaxLines ?? (shouldTrailingChips ? 1 : null);
 
     final chips = <Widget>[
       if (isDeleted && task.deletedAt != null)
@@ -181,8 +185,8 @@ class _TaskCardItemState extends State<TaskCardItem> {
                       children: [
                         Text(
                           task.title,
-                          maxLines: shouldTrailingChips ? 1 : null,
-                          overflow: shouldTrailingChips
+                          maxLines: effectiveTitleMaxLines,
+                          overflow: effectiveTitleMaxLines != null
                               ? TextOverflow.ellipsis
                               : null,
                           style: TextStyle(

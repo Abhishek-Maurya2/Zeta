@@ -341,6 +341,13 @@ class _ProfileSectionState extends State<ProfileSection> {
               color: colorScheme.surfaceContainerLowest,
               gap: 3,
               itemCount: 2,
+              onTap: (index) {
+                if (index == 0 && !_isEditingName) {
+                  ZetaHaptics.light();
+                  _nameController.text = profileProvider.userName;
+                  setState(() => _isEditingName = true);
+                }
+              },
               itemBuilder: (context, index) => index == 0
                   ? Padding(
                       padding: const EdgeInsets.symmetric(
@@ -499,6 +506,9 @@ class _ProfileSectionState extends State<ProfileSection> {
             M3EList(
               itemCount: 1,
               color: colorScheme.surfaceContainerLowest,
+              onTap: (_) {
+                if (!_isSyncing) _handleDbSync(profileProvider);
+              },
               itemBuilder: (context, index) => M3EListItem(
                 leading: const Icon(Icons.cloud_sync_rounded, size: 25),
 
