@@ -192,19 +192,23 @@ class _ZetaAppShell extends StatelessWidget {
           ],
           supportedLocales: const [Locale('en', '')],
           builder: (context, child) {
-            return ValueListenableBuilder<bool>(
+            return ValueListenableBuilder<double?>(
               valueListenable:
-                  AndroidWindowModeService.instance.removeTopSafeArea,
-              builder: (context, removeTopSafeArea, _) {
+                  AndroidWindowModeService.instance.topSafeAreaOverrideDp,
+              builder: (context, topSafeAreaOverride, _) {
                 final baseMediaQuery = MediaQuery.of(context);
                 final mediaQuery = MediaQuery(
                   data: baseMediaQuery.copyWith(
                     textScaler: TextScaler.linear(textScaleFactor),
-                    padding: removeTopSafeArea
-                        ? baseMediaQuery.padding.copyWith(top: 0.0)
+                    padding: topSafeAreaOverride != null
+                        ? baseMediaQuery.padding.copyWith(
+                            top: topSafeAreaOverride,
+                          )
                         : null,
-                    viewPadding: removeTopSafeArea
-                        ? baseMediaQuery.viewPadding.copyWith(top: 0.0)
+                    viewPadding: topSafeAreaOverride != null
+                        ? baseMediaQuery.viewPadding.copyWith(
+                            top: topSafeAreaOverride,
+                          )
                         : null,
                   ),
                   child: child ?? const SizedBox.shrink(),

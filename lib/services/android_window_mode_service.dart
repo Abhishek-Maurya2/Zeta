@@ -4,8 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-/// Tracks whether the Android host is running in desktop, laptop, or
-/// freeform/multi-window mode where top SafeArea padding should be suppressed.
+/// Tracks the top SafeArea override (in logical dp) for Android desktop,
+/// laptop, or multi-window modes.
+///
+/// - `null`: leave system top SafeArea untouched (e.g. phones, handheld tablets).
+/// - `>= 0.0`: clamp/set top `padding` and `viewPadding` to this exact height
+///   (the window caption bar height when overlapping, or `0.0` when none).
 class AndroidWindowModeService with WidgetsBindingObserver {
   AndroidWindowModeService._();
 
@@ -13,7 +17,8 @@ class AndroidWindowModeService with WidgetsBindingObserver {
 
   static const MethodChannel _channel = MethodChannel('zeta/window_mode');
 
-  final ValueNotifier<bool> removeTopSafeArea = ValueNotifier<bool>(false);
+  final ValueNotifier<double?> topSafeAreaOverrideDp =
+      ValueNotifier<double?>(null);
 
   bool _initialized = false;
 
@@ -25,8 +30,9 @@ class AndroidWindowModeService with WidgetsBindingObserver {
     _initialized = true;
 
     _channel.setMethodCallHandler((call) async {
-      if (call.method == 'onWindowModeChanged' && call.arguments is bool) {
-        _setRemoveTopSafeArea(call.arguments as bool);
+      if (call.method == 'onWindowModeChanged') {
+        final arg = call.arguments;
+        _setTopSafeAreaOverride(arg is num ? arg.toDouble() : null);
       }
     });
 
@@ -38,11 +44,9 @@ class AndroidWindowModeService with WidgetsBindingObserver {
     if (!_isAndroid) return;
     try {
       final result = await _channel
-          .invokeMethod<bool>('shouldRemoveTopSafeArea')
+          .invokeMethod<num?>('getTopSafeAreaOverrideDp')
           .timeout(const Duration(milliseconds: 200));
-      if (result != null) {
-        _setRemoveTopSafeArea(result);
-      }
+      _setTopSafeAreaOverride(result?.toDouble());
     } catch (_) {
       // Ignore if running in tests or before the platform channel attaches.
     }
@@ -53,9 +57,9 @@ class AndroidWindowModeService with WidgetsBindingObserver {
     unawaited(refresh());
   }
 
-  void _setRemoveTopSafeArea(bool value) {
-    if (removeTopSafeArea.value != value) {
-      removeTopSafeArea.value = value;
+  void _setTopSafeAreaOverride(double? value) {
+    if (topSafeAreaOverrideDp.value != value) {
+      topSafeAreaOverrideDp.value = value;
     }
   }
 }

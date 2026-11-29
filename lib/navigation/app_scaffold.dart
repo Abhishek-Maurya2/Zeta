@@ -704,11 +704,11 @@ class _AppScaffoldState extends State<AppScaffold>
           focusNode: _rootFocus,
           autofocus: true,
           child: Scaffold(
-            body: ValueListenableBuilder<bool>(
+            body: ValueListenableBuilder<double?>(
               valueListenable:
-                  AndroidWindowModeService.instance.removeTopSafeArea,
-              builder: (context, removeTopSafeArea, child) => SafeArea(
-                top: !removeTopSafeArea,
+                  AndroidWindowModeService.instance.topSafeAreaOverrideDp,
+              builder: (context, topOverride, child) => SafeArea(
+                top: topOverride == null || topOverride > 0,
                 bottom: false,
                 child: child!,
               ),

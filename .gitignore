@@ -65,3 +65,5 @@ key.properties
 android/key.properties
 android/app/*.keystore
 android/app/*.jks
+
+*.png

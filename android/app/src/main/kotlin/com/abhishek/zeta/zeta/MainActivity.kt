@@ -35,7 +35,8 @@ class MainActivity : FlutterFragmentActivity() {
     private var channel: MethodChannel? = null
     private var widgetChannel: MethodChannel? = null
     private var windowModeChannel: MethodChannel? = null
-    private var lastReportedRemoveTopSafeArea: Boolean? = null
+    private var lastReportedTopSafeAreaDp: Double? = null
+    private var hasReportedTopSafeArea = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -134,43 +135,74 @@ class MainActivity : FlutterFragmentActivity() {
         return isDesktopEnvironment(insets) || isWindowedMode()
     }
 
-    private fun notifyWindowModeIfChanged(removeTopSafeArea: Boolean) {
+    private fun resolveTopSafeAreaOverrideDp(insets: WindowInsetsCompat?): Double? {
+        if (!shouldRemoveTopSafeArea(insets)) {
+            return null
+        }
+        val captionTopPx = insets?.getInsets(WindowInsetsCompat.Type.captionBar())?.top ?: 0
+        if (captionTopPx <= 0) {
+            return 0.0
+        }
+        val density = resources.displayMetrics.density
+        if (density <= 0f) {
+            return 0.0
+        }
+        return captionTopPx.toDouble() / density.toDouble()
+    }
+
+    private fun notifyWindowModeIfChanged(topSafeAreaDp: Double?) {
         val channel = windowModeChannel ?: return
-        if (lastReportedRemoveTopSafeArea == removeTopSafeArea) return
-        lastReportedRemoveTopSafeArea = removeTopSafeArea
-        channel.invokeMethod("onWindowModeChanged", removeTopSafeArea)
+        if (hasReportedTopSafeArea && lastReportedTopSafeAreaDp == topSafeAreaDp) return
+        hasReportedTopSafeArea = true
+        lastReportedTopSafeAreaDp = topSafeAreaDp
+        channel.invokeMethod("onWindowModeChanged", topSafeAreaDp)
     }
 
     private fun stripTopDesktopInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
         val isDesktop = isDesktopEnvironment(insets)
-        val removeTop = isDesktop || isWindowedMode()
-        notifyWindowModeIfChanged(removeTop)
-        if (!removeTop) {
+        val isDesktopOrWindowed = isDesktop || isWindowedMode()
+        notifyWindowModeIfChanged(resolveTopSafeAreaOverrideDp(insets))
+        if (!isDesktopOrWindowed) {
             return insets
         }
 
-        var hasTopInset = false
-        for (typeMask in TOP_INSET_TYPES) {
-            if (insets.getInsets(typeMask).top > 0 ||
-                insets.getInsetsIgnoringVisibility(typeMask).top > 0
-            ) {
-                hasTopInset = true
-                break
-            }
-        }
+        val preservedCaptionTop = insets.getInsets(WindowInsetsCompat.Type.captionBar()).top
         val clearCutout =
             (isDesktop || resources.configuration.smallestScreenWidthDp >= 600) &&
                 insets.displayCutout != null
-        @Suppress("DEPRECATION")
-        val hasLegacyTopInset = Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
-            (insets.systemWindowInsetTop > 0 || insets.stableInsetTop > 0)
 
-        if (!hasTopInset && !clearCutout && !hasLegacyTopInset) {
+        var needsAdjustment = clearCutout
+        if (!needsAdjustment) {
+            for (typeMask in STRIP_TOP_INSET_TYPES) {
+                if (insets.getInsets(typeMask).top > 0 ||
+                    insets.getInsetsIgnoringVisibility(typeMask).top > 0
+                ) {
+                    needsAdjustment = true
+                    break
+                }
+            }
+        }
+        if (!needsAdjustment) {
+            for (typeMask in CAP_TOP_INSET_TYPES) {
+                if (insets.getInsets(typeMask).top > preservedCaptionTop ||
+                    insets.getInsetsIgnoringVisibility(typeMask).top > preservedCaptionTop
+                ) {
+                    needsAdjustment = true
+                    break
+                }
+            }
+        }
+        @Suppress("DEPRECATION")
+        val hasLegacyExcess = Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
+            (insets.systemWindowInsetTop > preservedCaptionTop ||
+                insets.stableInsetTop > preservedCaptionTop)
+
+        if (!needsAdjustment && !hasLegacyExcess) {
             return insets
         }
 
         val builder = WindowInsetsCompat.Builder(insets)
-        for (typeMask in TOP_INSET_TYPES) {
+        for (typeMask in STRIP_TOP_INSET_TYPES) {
             val visible = insets.getInsets(typeMask)
             builder.setInsets(
                 typeMask,
@@ -188,6 +220,29 @@ class MainActivity : FlutterFragmentActivity() {
             )
         }
 
+        for (typeMask in CAP_TOP_INSET_TYPES) {
+            val visible = insets.getInsets(typeMask)
+            builder.setInsets(
+                typeMask,
+                Insets.of(
+                    visible.left,
+                    minOf(visible.top, preservedCaptionTop),
+                    visible.right,
+                    visible.bottom,
+                ),
+            )
+            val ignoringVisibility = insets.getInsetsIgnoringVisibility(typeMask)
+            builder.setInsetsIgnoringVisibility(
+                typeMask,
+                Insets.of(
+                    ignoringVisibility.left,
+                    minOf(ignoringVisibility.top, preservedCaptionTop),
+                    ignoringVisibility.right,
+                    ignoringVisibility.bottom,
+                ),
+            )
+        }
+
         if (clearCutout) {
             builder.setDisplayCutout(null)
         }
@@ -197,13 +252,23 @@ class MainActivity : FlutterFragmentActivity() {
             val sysWin = insets.systemWindowInsets
             @Suppress("DEPRECATION")
             builder.setSystemWindowInsets(
-                Insets.of(sysWin.left, 0, sysWin.right, sysWin.bottom),
+                Insets.of(
+                    sysWin.left,
+                    minOf(sysWin.top, preservedCaptionTop),
+                    sysWin.right,
+                    sysWin.bottom,
+                ),
             )
             @Suppress("DEPRECATION")
             val stable = insets.stableInsets
             @Suppress("DEPRECATION")
             builder.setStableInsets(
-                Insets.of(stable.left, 0, stable.right, stable.bottom),
+                Insets.of(
+                    stable.left,
+                    minOf(stable.top, preservedCaptionTop),
+                    stable.right,
+                    stable.bottom,
+                ),
             )
         }
 
@@ -256,7 +321,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun refreshDesktopWindowInsets() {
-        notifyWindowModeIfChanged(shouldRemoveTopSafeArea(rootWindowInsetsCompat()))
+        notifyWindowModeIfChanged(resolveTopSafeAreaOverrideDp(rootWindowInsetsCompat()))
         val decorView = window?.decorView
         if (decorView != null) {
             installDesktopInsetsListener(decorView)
@@ -374,8 +439,8 @@ class MainActivity : FlutterFragmentActivity() {
 
         windowModeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WINDOW_MODE_CHANNEL)
         windowModeChannel?.setMethodCallHandler { call, result ->
-            if (call.method == "shouldRemoveTopSafeArea") {
-                result.success(shouldRemoveTopSafeArea(rootWindowInsetsCompat()))
+            if (call.method == "getTopSafeAreaOverrideDp") {
+                result.success(resolveTopSafeAreaOverrideDp(rootWindowInsetsCompat()))
             } else {
                 result.notImplemented()
             }
@@ -417,10 +482,12 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     companion object {
-        private val TOP_INSET_TYPES = intArrayOf(
+        private val STRIP_TOP_INSET_TYPES = intArrayOf(
             WindowInsetsCompat.Type.statusBars(),
             WindowInsetsCompat.Type.navigationBars(),
-            WindowInsetsCompat.Type.captionBar(),
+        )
+
+        private val CAP_TOP_INSET_TYPES = intArrayOf(
             WindowInsetsCompat.Type.systemGestures(),
             WindowInsetsCompat.Type.mandatorySystemGestures(),
             WindowInsetsCompat.Type.tappableElement(),
