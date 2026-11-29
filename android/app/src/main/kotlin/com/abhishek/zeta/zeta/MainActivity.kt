@@ -2,24 +2,30 @@ package com.abhishek.zeta.zeta
 
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.media.AudioManager
 import android.media.RingtoneManager
 import android.media.ToneGenerator
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.view.ViewGroup
 import androidx.activity.enableEdgeToEdge
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.WeakHashMap
 
 class MainActivity : FlutterFragmentActivity() {
     private val CHANNEL = "zeta/android_shortcuts"
     private val WIDGET_CHANNEL = "zeta/tasks_widget"
     private val POMODORO_SOUND_CHANNEL = "zeta/pomodoro_sound"
+    private val hookedInsetViews = WeakHashMap<View, Boolean>()
+    private val hookedHierarchyGroups = WeakHashMap<ViewGroup, Boolean>()
     private var initialShortcut: String? = null
     private var initialWidgetAction: Map<String, String>? = null
     private var channel: MethodChannel? = null
@@ -33,40 +39,162 @@ class MainActivity : FlutterFragmentActivity() {
         configureDesktopWindowInsets()
     }
 
-    private fun isDesktopOrWindowedMode(insets: WindowInsetsCompat): Boolean {
-        val inMultiWindow =
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode
+    override fun onPostResume() {
+        super.onPostResume()
+        refreshDesktopWindowInsets()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        refreshDesktopWindowInsets()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            refreshDesktopWindowInsets()
+        }
+    }
+
+    private fun isDesktopEnvironment(insets: WindowInsetsCompat): Boolean {
         val isPcOrChromeOs =
             packageManager.hasSystemFeature("org.chromium.arc") ||
                 packageManager.hasSystemFeature("org.chromium.arc.device_management") ||
                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 &&
                     packageManager.hasSystemFeature(PackageManager.FEATURE_PC))
+        val isDeskUiMode =
+            (resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK) ==
+                Configuration.UI_MODE_TYPE_DESK
         val hasCaptionBar =
-            insets.getInsets(WindowInsetsCompat.Type.captionBar()).top > 0
-        return inMultiWindow || isPcOrChromeOs || hasCaptionBar
+            insets.getInsets(WindowInsetsCompat.Type.captionBar()).top > 0 ||
+                insets.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.captionBar()).top > 0
+        return isPcOrChromeOs || isDeskUiMode || hasCaptionBar
+    }
+
+    private fun isWindowedMode(): Boolean {
+        val inMultiWindow =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && isInMultiWindowMode
+        val isWindowedBounds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val currentBounds = windowManager.currentWindowMetrics.bounds
+            val maxBounds = windowManager.maximumWindowMetrics.bounds
+            currentBounds.width() < maxBounds.width() ||
+                currentBounds.height() < maxBounds.height()
+        } else {
+            false
+        }
+        return inMultiWindow || isWindowedBounds
+    }
+
+    private fun stripTopDesktopInsets(insets: WindowInsetsCompat): WindowInsetsCompat {
+        val isDesktop = isDesktopEnvironment(insets)
+        if (!isDesktop && !isWindowedMode()) {
+            return insets
+        }
+
+        var hasTopInset = false
+        for (typeMask in TOP_INSET_TYPES) {
+            if (insets.getInsets(typeMask).top > 0 ||
+                insets.getInsetsIgnoringVisibility(typeMask).top > 0
+            ) {
+                hasTopInset = true
+                break
+            }
+        }
+        val clearCutout = isDesktop && insets.displayCutout != null
+        @Suppress("DEPRECATION")
+        val hasLegacyTopInset = Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
+            (insets.systemWindowInsetTop > 0 || insets.stableInsetTop > 0)
+
+        if (!hasTopInset && !clearCutout && !hasLegacyTopInset) {
+            return insets
+        }
+
+        val builder = WindowInsetsCompat.Builder(insets)
+        for (typeMask in TOP_INSET_TYPES) {
+            val visible = insets.getInsets(typeMask)
+            builder.setInsets(
+                typeMask,
+                Insets.of(visible.left, 0, visible.right, visible.bottom),
+            )
+            val ignoringVisibility = insets.getInsetsIgnoringVisibility(typeMask)
+            builder.setInsetsIgnoringVisibility(
+                typeMask,
+                Insets.of(
+                    ignoringVisibility.left,
+                    0,
+                    ignoringVisibility.right,
+                    ignoringVisibility.bottom,
+                ),
+            )
+        }
+
+        if (clearCutout) {
+            builder.setDisplayCutout(null)
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
+            val sysWin = insets.systemWindowInsets
+            @Suppress("DEPRECATION")
+            builder.setSystemWindowInsets(
+                Insets.of(sysWin.left, 0, sysWin.right, sysWin.bottom),
+            )
+            @Suppress("DEPRECATION")
+            val stable = insets.stableInsets
+            @Suppress("DEPRECATION")
+            builder.setStableInsets(
+                Insets.of(stable.left, 0, stable.right, stable.bottom),
+            )
+        }
+
+        return builder.build()
+    }
+
+    private fun installDesktopInsetsListener(view: View) {
+        if (hookedInsetViews.containsKey(view)) return
+        hookedInsetViews[view] = true
+        ViewCompat.setOnApplyWindowInsetsListener(view) { target, insets ->
+            val adjusted = stripTopDesktopInsets(insets)
+            ViewCompat.onApplyWindowInsets(target, adjusted)
+        }
+    }
+
+    private fun registerInsetHooks(view: View) {
+        if (view is FlutterView) {
+            installDesktopInsetsListener(view)
+            ViewCompat.requestApplyInsets(view)
+            return
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                registerInsetHooks(view.getChildAt(i))
+            }
+            if (!hookedHierarchyGroups.containsKey(view)) {
+                hookedHierarchyGroups[view] = true
+                view.setOnHierarchyChangeListener(object : ViewGroup.OnHierarchyChangeListener {
+                    override fun onChildViewAdded(parent: View?, child: View?) {
+                        if (child != null) {
+                            registerInsetHooks(child)
+                        }
+                    }
+
+                    override fun onChildViewRemoved(parent: View?, child: View?) = Unit
+                })
+            }
+        }
     }
 
     private fun configureDesktopWindowInsets() {
         val contentView = findViewById<View>(android.R.id.content) ?: return
-        ViewCompat.setOnApplyWindowInsetsListener(contentView) { view, insets ->
-            if (!isDesktopOrWindowedMode(insets)) {
-                return@setOnApplyWindowInsetsListener ViewCompat.onApplyWindowInsets(view, insets)
-            }
+        installDesktopInsetsListener(contentView)
+        registerInsetHooks(contentView)
+        ViewCompat.requestApplyInsets(contentView)
+    }
 
-            val statusBars = insets.getInsets(WindowInsetsCompat.Type.statusBars())
-            val captionBar = insets.getInsets(WindowInsetsCompat.Type.captionBar())
-            val adjusted = WindowInsetsCompat.Builder(insets)
-                .setInsets(
-                    WindowInsetsCompat.Type.statusBars(),
-                    Insets.of(statusBars.left, 0, statusBars.right, statusBars.bottom),
-                )
-                .setInsets(
-                    WindowInsetsCompat.Type.captionBar(),
-                    Insets.of(captionBar.left, 0, captionBar.right, captionBar.bottom),
-                )
-                .build()
-            ViewCompat.onApplyWindowInsets(view, adjusted)
-        }
+    private fun refreshDesktopWindowInsets() {
+        val contentView = findViewById<View>(android.R.id.content) ?: return
+        registerInsetHooks(contentView)
+        ViewCompat.requestApplyInsets(contentView)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -209,6 +337,15 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     companion object {
+        private val TOP_INSET_TYPES = intArrayOf(
+            WindowInsetsCompat.Type.statusBars(),
+            WindowInsetsCompat.Type.navigationBars(),
+            WindowInsetsCompat.Type.captionBar(),
+            WindowInsetsCompat.Type.systemGestures(),
+            WindowInsetsCompat.Type.mandatorySystemGestures(),
+            WindowInsetsCompat.Type.tappableElement(),
+        )
+
         /** Accessible from [TasksWidgetProvider] to forward toggle actions to Flutter when the engine is live. */
         @Volatile
         internal var activeWidgetChannel: MethodChannel? = null
