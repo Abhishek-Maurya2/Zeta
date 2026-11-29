@@ -38,6 +38,7 @@ class Task {
   String? dueDate;
   bool hasTime;
   String? dueTime;
+  String? categoryId;
   List<Subtask> subtasks;
   List<AttachmentItem> attachments;
   DateTime createdAt;
@@ -72,6 +73,7 @@ class Task {
     this.dueDate,
     this.hasTime = false,
     this.dueTime,
+    this.categoryId,
     List<Subtask>? subtasks,
     List<AttachmentItem>? attachments,
     DateTime? createdAt,
@@ -117,6 +119,7 @@ class Task {
     'dueDate': dueDate,
     'hasTime': hasTime,
     'dueTime': dueTime,
+    'categoryId': categoryId,
     'subtasks': subtasks.map((s) => s.toJson()).toList(),
     'attachments': attachments.map((a) => a.toJson()).toList(),
     'createdAt': createdAt.toIso8601String(),
@@ -135,6 +138,7 @@ class Task {
     dueDate: json['dueDate'] as String?,
     hasTime: json['hasTime'] as bool? ?? false,
     dueTime: json['dueTime'] as String?,
+    categoryId: json['categoryId'] as String?,
     subtasks: (json['subtasks'] as List<dynamic>?)
         ?.map((s) => Subtask.fromJson(s as Map<String, dynamic>))
         .toList(),
@@ -161,7 +165,10 @@ class Task {
   );
 
   /// Converts the task to a PostgreSQL row for the Supabase `public.tasks` table.
-  Map<String, dynamic> toSupabaseRow({required String userId}) {
+  Map<String, dynamic> toSupabaseRow({
+    required String userId,
+    bool includeCategoryId = true,
+  }) {
     DateTime? parsedDueDate;
     final effectiveHasTime =
         hasTime || (dueTime != null && dueTime!.trim().isNotEmpty);
@@ -208,6 +215,10 @@ class Task {
 
     // Ensure id is a valid UUID for PostgreSQL uuid column
     final supabaseId = supabaseIdFor(id);
+    final resolvedCategoryId =
+        categoryId != null && categoryId!.trim().isNotEmpty
+        ? supabaseIdFor(categoryId!)
+        : null;
     return {
       'id': supabaseId,
       'user_id': userId,
@@ -217,6 +228,7 @@ class Task {
       'completed_at': completedAt?.toUtc().toIso8601String(),
       'due_date': parsedDueDate?.toUtc().toIso8601String(),
       'has_time': effectiveHasTime,
+      if (includeCategoryId) 'category_id': resolvedCategoryId,
       'subtasks': subtasks.map((s) => s.toJson()).toList(),
       'attachments': attachments.map((a) => a.toJson()).toList(),
       'deleted_at': deletedAt?.toUtc().toIso8601String(),
@@ -293,6 +305,9 @@ class Task {
       dueDate: localDueDate,
       hasTime: hasTime,
       dueTime: localDueTime,
+      categoryId: (row['category_id'] as String?)?.trim().isNotEmpty == true
+          ? row['category_id'] as String
+          : null,
       subtasks: subtasksList,
       attachments: attachmentsList,
       createdAt: row['created_at'] != null
@@ -324,6 +339,8 @@ class Task {
     String? dueDate,
     bool? hasTime,
     String? dueTime,
+    String? categoryId,
+    bool clearCategoryId = false,
     List<Subtask>? subtasks,
     List<AttachmentItem>? attachments,
     DateTime? createdAt,
@@ -343,6 +360,7 @@ class Task {
       dueDate: dueDate ?? this.dueDate,
       hasTime: hasTime ?? this.hasTime,
       dueTime: dueTime ?? this.dueTime,
+      categoryId: clearCategoryId ? null : (categoryId ?? this.categoryId),
       subtasks: subtasks ?? this.subtasks,
       attachments: attachments ?? this.attachments,
       createdAt: createdAt ?? this.createdAt,

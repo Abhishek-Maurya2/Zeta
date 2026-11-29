@@ -76,6 +76,8 @@ class TasksDismissibleList extends StatelessWidget {
         ? colorScheme.secondaryContainer
         : colorScheme.surfaceContainerLowest;
 
+    final category = provider.categoryFor(task);
+
     final card = Material(
       color: cardColor,
       borderRadius: radius,
@@ -83,6 +85,17 @@ class TasksDismissibleList extends StatelessWidget {
       child: TaskCardItem(
         key: ValueKey(task.id),
         task: task,
+        category: category,
+        onCategoryTap: category == null
+            ? null
+            : () {
+                ZetaHaptics.selection();
+                provider.setCategoryFilter(
+                  provider.selectedCategoryFilter == category.id
+                      ? null
+                      : category.id,
+                );
+              },
         isExpanded: provider.isTaskExpanded(task.id),
         isSelected: isSelected,
         isSelectionMode: isSelectionMode,

@@ -469,6 +469,7 @@ class CrossDeviceService with WidgetsBindingObserver {
         final initialDueDate = taskDraft?['dueDate'] as String?;
         final initialDueTime = taskDraft?['dueTime'] as String?;
         final initialHasTime = taskDraft?['hasTime'] as bool?;
+        final initialCategoryId = taskDraft?['categoryId'] as String?;
         final subtaskTitles = (taskDraft?['subtasks'] as List<dynamic>?)
             ?.map((e) => e.toString())
             .toList();
@@ -489,6 +490,7 @@ class CrossDeviceService with WidgetsBindingObserver {
           initialDueDate: initialDueDate,
           initialDueTime: initialDueTime,
           initialHasTime: initialHasTime,
+          initialCategoryId: initialCategoryId,
           initialSubtasks: initialSubtasks,
         );
       }

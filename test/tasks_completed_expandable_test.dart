@@ -157,7 +157,7 @@ void main() {
     await tester.pump(const Duration(minutes: 5));
   });
 
-  testWidgets('pending tab shows only tasks with due dates and excludes ones without it',
+  testWidgets('tasks page separates scheduled and unscheduled tasks without pending tab',
       (tester) async {
     final taskProvider = TaskProvider();
 
@@ -179,18 +179,13 @@ void main() {
     await taskProvider.addTask(title: 'Unscheduled Task');
     await tester.pumpAndSettle();
 
-    // All tab shows both tasks and Pending tab shows count 1
     expect(find.text('All (2)'), findsWidgets);
-    expect(find.text('Pending (1)'), findsWidgets);
+    expect(find.text('Category'), findsWidgets);
+    expect(find.textContaining('Pending'), findsNothing);
+    expect(find.text('Scheduled'), findsOneWidget);
+    expect(find.text('Unscheduled'), findsOneWidget);
     expect(find.text('Scheduled Task'), findsOneWidget);
     expect(find.text('Unscheduled Task'), findsOneWidget);
-
-    // Switch to Pending tab
-    await tester.tap(find.text('Pending (1)').first);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Scheduled Task'), findsOneWidget);
-    expect(find.text('Unscheduled Task'), findsNothing);
 
     CrossDeviceService.instance.dispose();
     await tester.pump(const Duration(minutes: 5));

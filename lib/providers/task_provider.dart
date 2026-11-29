@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/task.dart';
+import '../models/task_category.dart';
 import '../models/attachment.dart';
 import '../utils/haptics.dart';
 import '../services/preferences_service.dart';
@@ -23,6 +24,9 @@ enum CompletedTaskSortOption { newestFirst, oldestFirst }
 class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
   static const String _soundEffectsKey = PreferencesService.keySoundEffects;
   static const String _filterPrefKey = PreferencesService.keyTaskFilter;
+  static const String _categoryFilterPrefKey =
+      PreferencesService.keyTaskCategoryFilter;
+  static const String uncategorizedFilterValue = '__uncategorized__';
   static const String _sortByPrefKey = PreferencesService.keyTaskSortBy;
   static const String _completedSortByPrefKey =
       PreferencesService.keyCompletedTaskSortBy;
@@ -82,8 +86,11 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   final List<Task> _tasks = [];
   final List<Task> _binTasks = [];
+  final List<TaskCategory> _categories = [];
   List<Task>? _allTasksSnapshot;
   List<Task>? _binTasksSnapshot;
+  List<TaskCategory>? _categoriesSnapshot;
+  Map<String, TaskCategory>? _categoriesById;
 
   static TaskFilter _loadInitialFilter() {
     try {
@@ -98,7 +105,20 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     return TaskFilter.all;
   }
 
+  static String? _loadInitialCategoryFilter() {
+    try {
+      final saved = PreferencesService.instance.getString(
+        _categoryFilterPrefKey,
+      );
+      if (saved != null && saved.trim().isNotEmpty) {
+        return saved;
+      }
+    } catch (_) {}
+    return null;
+  }
+
   TaskFilter _filter = _loadInitialFilter();
+  String? _selectedCategoryFilter = _loadInitialCategoryFilter();
   TaskSortOption _sortBy = TaskSortOption.creationDesc;
   CompletedTaskSortOption _completedSortBy =
       CompletedTaskSortOption.newestFirst;
@@ -112,6 +132,7 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
   String? _editingInitialDueDate;
   String? _editingInitialDueTime;
   bool? _editingInitialHasTime;
+  String? _editingInitialCategoryId;
   List<Subtask>? _editingInitialSubtasks;
   bool _isEditPaneOpen = false;
 
@@ -124,6 +145,7 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
   String? get editingInitialDueDate => _editingInitialDueDate;
   String? get editingInitialDueTime => _editingInitialDueTime;
   bool? get editingInitialHasTime => _editingInitialHasTime;
+  String? get editingInitialCategoryId => _editingInitialCategoryId;
   List<Subtask>? get editingInitialSubtasks => _editingInitialSubtasks;
   bool get isEditPaneOpen => _isEditPaneOpen;
 
@@ -148,6 +170,7 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     String? dueDate,
     String? dueTime,
     bool? hasTime,
+    String? categoryId,
     List<String>? subtasks,
     String? editingTaskId,
     bool? isCreating,
@@ -158,6 +181,7 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
       'dueDate': dueDate,
       'dueTime': dueTime,
       'hasTime': hasTime,
+      'categoryId': categoryId,
       'subtasks': subtasks,
       'editingTaskId': editingTaskId,
       'isCreating': isCreating ?? (editingTaskId == null),
@@ -181,6 +205,7 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     String? initialDueDate,
     String? initialDueTime,
     bool? initialHasTime,
+    String? initialCategoryId,
     List<Subtask>? initialSubtasks,
   }) {
     _editingTask = task;
@@ -189,6 +214,7 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     _editingInitialDueDate = initialDueDate;
     _editingInitialDueTime = initialDueTime;
     _editingInitialHasTime = initialHasTime;
+    _editingInitialCategoryId = initialCategoryId;
     _editingInitialSubtasks = initialSubtasks;
     _isEditPaneOpen = true;
     notifyListeners();
@@ -203,6 +229,7 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
       _editingInitialDueDate = null;
       _editingInitialDueTime = null;
       _editingInitialHasTime = null;
+      _editingInitialCategoryId = null;
       _editingInitialSubtasks = null;
       _taskFormDraft = null;
       notifyListeners();
@@ -211,7 +238,48 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   List<Task> get allTasks => _allTasksSnapshot ??= List.unmodifiable(_tasks);
   List<Task> get binTasks => _binTasksSnapshot ??= List.unmodifiable(_binTasks);
+  List<TaskCategory> get categories =>
+      _categoriesSnapshot ??= List.unmodifiable(_categories);
+  Map<String, TaskCategory> get categoriesById =>
+      _categoriesById ??= Map.unmodifiable({
+        for (final category in _categories) category.id: category,
+      });
   TaskFilter get filter => _filter;
+  String? get selectedCategoryFilter => _selectedCategoryFilter;
+  bool get isCategoryFiltered => _selectedCategoryFilter != null;
+  bool get isUncategorizedSelected =>
+      _selectedCategoryFilter == uncategorizedFilterValue;
+  TaskCategory? get selectedCategory {
+    final filterId = _selectedCategoryFilter;
+    if (filterId == null || filterId == uncategorizedFilterValue) return null;
+    return categoriesById[filterId];
+  }
+
+  String get selectedCategoryLabel {
+    if (_selectedCategoryFilter == uncategorizedFilterValue) {
+      return 'Uncategorized';
+    }
+    return selectedCategory?.name ?? 'Category';
+  }
+
+  TaskCategory? getCategoryById(String? categoryId) {
+    if (categoryId == null || categoryId.isEmpty) return null;
+    return categoriesById[categoryId];
+  }
+
+  TaskCategory? categoryFor(Task task) => getCategoryById(task.categoryId);
+
+  int countForCategoryFilter(String? categoryFilter) {
+    final map = categoriesById;
+    if (categoryFilter == null) return _tasks.length;
+    if (categoryFilter == uncategorizedFilterValue) {
+      return _tasks
+          .where((t) => t.categoryId == null || !map.containsKey(t.categoryId))
+          .length;
+    }
+    return _tasks.where((t) => t.categoryId == categoryFilter).length;
+  }
+
   TaskSortOption get sortBy => _sortBy;
   String get searchQuery => _searchQuery;
 
@@ -340,6 +408,8 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
   void _invalidateCache() {
     _allTasksSnapshot = null;
     _binTasksSnapshot = null;
+    _categoriesSnapshot = null;
+    _categoriesById = null;
     _cachedFilteredAndSortedTasks = null;
     _cachedPendingTasks = null;
     _cachedCompletedTasks = null;
@@ -442,6 +512,30 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     try {
       final prefs = PreferencesService.instance;
       await prefs.setString(_filterPrefKey, _filter.name);
+    } catch (_) {}
+  }
+
+  void setCategoryFilter(String? categoryFilter) {
+    final normalized = (categoryFilter == null || categoryFilter.trim().isEmpty)
+        ? null
+        : categoryFilter;
+    if (_selectedCategoryFilter == normalized) return;
+    _selectedCategoryFilter = normalized;
+    _invalidateCache();
+    notifyListeners();
+    _persistCategoryFilter();
+  }
+
+  void clearCategoryFilter() => setCategoryFilter(null);
+
+  Future<void> _persistCategoryFilter() async {
+    try {
+      final prefs = PreferencesService.instance;
+      if (_selectedCategoryFilter == null) {
+        await prefs.remove(_categoryFilterPrefKey);
+      } else {
+        await prefs.setString(_categoryFilterPrefKey, _selectedCategoryFilter!);
+      }
     } catch (_) {}
   }
 
@@ -573,6 +667,26 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
+  bool _matchesCategoryFilter(Task task) {
+    final filterId = _selectedCategoryFilter;
+    if (filterId == null) return true;
+    final map = categoriesById;
+    if (filterId == uncategorizedFilterValue) {
+      return task.categoryId == null || !map.containsKey(task.categoryId);
+    }
+    return task.categoryId == filterId;
+  }
+
+  bool _matchesSearchWithCategory(Task task, String query) {
+    if (matchesSearch(task, query)) return true;
+    final cat = getCategoryById(task.categoryId);
+    if (cat != null &&
+        cat.name.toLowerCase().contains(query.trim().toLowerCase())) {
+      return true;
+    }
+    return false;
+  }
+
   List<Task> get filteredAndSortedTasks {
     if (_cachedFilteredAndSortedTasks != null) {
       return _cachedFilteredAndSortedTasks!;
@@ -580,7 +694,9 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     final list = _tasks.where((task) {
       if (_filter == TaskFilter.pending && task.completed) return false;
       if (_filter == TaskFilter.completed && !task.completed) return false;
-      if (_searchQuery.isNotEmpty && !matchesSearch(task, _searchQuery)) {
+      if (!_matchesCategoryFilter(task)) return false;
+      if (_searchQuery.isNotEmpty &&
+          !_matchesSearchWithCategory(task, _searchQuery)) {
         return false;
       }
       return true;
@@ -596,7 +712,9 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (_cachedPendingTasks != null) return _cachedPendingTasks!;
     final list = _tasks.where((task) {
       if (task.completed) return false;
-      if (_searchQuery.isNotEmpty && !matchesSearch(task, _searchQuery)) {
+      if (!_matchesCategoryFilter(task)) return false;
+      if (_searchQuery.isNotEmpty &&
+          !_matchesSearchWithCategory(task, _searchQuery)) {
         return false;
       }
       return true;
@@ -610,7 +728,9 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (_cachedCompletedTasks != null) return _cachedCompletedTasks!;
     final list = _tasks.where((task) {
       if (!task.completed) return false;
-      if (_searchQuery.isNotEmpty && !matchesSearch(task, _searchQuery)) {
+      if (!_matchesCategoryFilter(task)) return false;
+      if (_searchQuery.isNotEmpty &&
+          !_matchesSearchWithCategory(task, _searchQuery)) {
         return false;
       }
       return true;
@@ -682,14 +802,27 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
         );
       }
 
-      // ── Load tasks from SQLite (drift) ──────────────────────────────────────
+      // ── Load tasks & categories from SQLite (drift) ─────────────────────────
+      final activeCategoriesFuture = _repository.getActiveCategories();
       final taskLists = await Future.wait<List<Task>>([
         _repository.getActiveTasks(),
         _repository.getBinTasksPage(limit: _binPageSize),
       ]);
+      final activeCategories = await activeCategoriesFuture;
       final activeTasks = taskLists[0];
       final binTaskList = taskLists[1];
       _binTotalCount = await _repository.countBinTasks();
+
+      _categories.clear();
+      _categories.addAll(
+        activeCategories.where((c) => c.name.trim().isNotEmpty),
+      );
+      if (_selectedCategoryFilter != null &&
+          _selectedCategoryFilter != uncategorizedFilterValue &&
+          !_categories.any((c) => c.id == _selectedCategoryFilter)) {
+        _selectedCategoryFilter = null;
+        unawaited(_persistCategoryFilter());
+      }
 
       _tasks.clear();
       _tasks.addAll(activeTasks.where((t) => t.title.trim().isNotEmpty));
@@ -791,6 +924,38 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
 
     try {
+      // Reconcile categories first so task chips render with up-to-date metadata.
+      final remoteCategories = await _repository.pullRemoteCategories();
+      if (remoteCategories != null && remoteCategories.isNotEmpty) {
+        final merged = <TaskCategory>[];
+        bool isCategoryDirty(TaskCategory c) =>
+            c.lastSyncedAt == null || c.updatedAt.isAfter(c.lastSyncedAt!);
+        final localDirtyCategoryIds = _categories
+            .where(isCategoryDirty)
+            .map((c) => c.id)
+            .toSet();
+        for (final remote in remoteCategories) {
+          if (remote.deletedAt != null || remote.name.trim().isEmpty) continue;
+          if (localDirtyCategoryIds.contains(remote.id)) continue;
+          final idx = _categories.indexWhere((c) => c.id == remote.id);
+          if (idx != -1) {
+            _categories[idx] = remote;
+          } else {
+            _categories.add(remote);
+          }
+          merged.add(remote);
+        }
+        _categories.sort((a, b) {
+          final order = a.sortOrder.compareTo(b.sortOrder);
+          return order != 0
+              ? order
+              : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+        if (merged.isNotEmpty) {
+          await _repository.saveCategoriesBatch(merged, pushToCloud: false);
+        }
+      }
+
       // The repository drains its durable outbox before returning a remote
       // snapshot. Null means the pull failed and cannot be used to reconcile.
       final remoteSnapshot = await _repository.pullRemoteSnapshot();
@@ -1052,12 +1217,159 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  // ─── Category Management & Assignment ──────────────────────────────────────
+
+  Future<TaskCategory> createCategory({
+    required String name,
+    int? colorValue,
+    String? iconKey,
+  }) async {
+    final trimmed = name.trim();
+    final existing = _categories.where(
+      (c) => c.name.trim().toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (existing.isNotEmpty) {
+      return existing.first;
+    }
+
+    const palette = TaskCategory.presetColors;
+    final defaultColor = palette[_categories.length % palette.length].toARGB32();
+    final now = DateTime.now();
+    final category = TaskCategory(
+      id: const Uuid().v4(),
+      name: trimmed,
+      colorValue: colorValue ?? defaultColor,
+      iconKey: iconKey ?? TaskCategory.defaultIconKey,
+      sortOrder: _categories.length,
+      createdAt: now,
+      updatedAt: now,
+    );
+    _categories.add(category);
+    _invalidateCache();
+    notifyListeners();
+    await _repository.saveCategory(category);
+    return category;
+  }
+
+  Future<void> updateCategory(
+    String id, {
+    String? name,
+    int? colorValue,
+    String? iconKey,
+    int? sortOrder,
+  }) async {
+    final index = _categories.indexWhere((c) => c.id == id);
+    if (index == -1) return;
+    final category = _categories[index];
+    final trimmedName = name?.trim();
+    if (trimmedName != null && trimmedName.isNotEmpty) {
+      category.name = trimmedName;
+    }
+    if (colorValue != null) category.colorValue = colorValue;
+    if (iconKey != null) category.iconKey = iconKey;
+    if (sortOrder != null) category.sortOrder = sortOrder;
+    category.updatedAt = DateTime.now();
+    _invalidateCache();
+    notifyListeners();
+    await _repository.saveCategory(category);
+  }
+
+  Future<void> deleteCategory(String id) async {
+    final removedCount = _categories.length;
+    _categories.removeWhere((c) => c.id == id);
+    if (_categories.length == removedCount) return;
+
+    final now = DateTime.now();
+    for (final task in _tasks) {
+      if (task.categoryId == id) {
+        task.categoryId = null;
+        task.updatedAt = now;
+      }
+    }
+    for (final task in _binTasks) {
+      if (task.categoryId == id) {
+        task.categoryId = null;
+        task.updatedAt = now;
+      }
+    }
+    if (_selectedCategoryFilter == id) {
+      _selectedCategoryFilter = null;
+      unawaited(_persistCategoryFilter());
+    }
+    _invalidateCache();
+    notifyListeners();
+    await _repository.deleteCategory(id);
+  }
+
+  Future<void> reorderCategories(int oldIndex, int newIndex) async {
+    if (oldIndex < 0 ||
+        oldIndex >= _categories.length ||
+        newIndex < 0 ||
+        newIndex > _categories.length) {
+      return;
+    }
+    if (newIndex > oldIndex) newIndex -= 1;
+    if (oldIndex == newIndex) return;
+
+    final moved = _categories.removeAt(oldIndex);
+    _categories.insert(newIndex, moved);
+    final now = DateTime.now();
+    for (var i = 0; i < _categories.length; i++) {
+      _categories[i].sortOrder = i;
+      _categories[i].updatedAt = now;
+    }
+    _invalidateCache();
+    notifyListeners();
+    await _repository.saveCategoriesBatch(List.of(_categories));
+  }
+
+  void setTaskCategory(String taskId, String? categoryId) {
+    final normalized = (categoryId == null || categoryId.trim().isEmpty)
+        ? null
+        : categoryId;
+    final index = _tasks.indexWhere((t) => t.id == taskId);
+    if (index == -1) return;
+    final task = _tasks[index];
+    if (task.categoryId == normalized) return;
+    task.categoryId = normalized;
+    task.updatedAt = DateTime.now();
+    _invalidateCache();
+    notifyListeners();
+    unawaited(_repository.saveTask(task));
+  }
+
+  void setCategoryForSelectedTasks(String? categoryId) {
+    if (_selectedTaskIds.isEmpty) return;
+    final normalized = (categoryId == null || categoryId.trim().isEmpty)
+        ? null
+        : categoryId;
+    final now = DateTime.now();
+    final updated = <Task>[];
+    for (final task in _tasks) {
+      if (_selectedTaskIds.contains(task.id)) {
+        if (task.categoryId != normalized) {
+          task.categoryId = normalized;
+          task.updatedAt = now;
+          updated.add(task);
+        }
+      }
+    }
+    _selectedTaskIds.clear();
+    _invalidateCache();
+    notifyListeners();
+    if (updated.isNotEmpty) {
+      unawaited(_repository.saveTasksBatch(updated));
+    }
+    ZetaHaptics.medium();
+  }
+
   Future<String> addTask({
     required String title,
     String? description,
     String? dueDate,
     bool hasTime = false,
     String? dueTime,
+    String? categoryId,
     List<Subtask>? subtasks,
     List<AttachmentItem>? attachments,
   }) async {
@@ -1068,6 +1380,7 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
       dueDate: dueDate,
       hasTime: hasTime,
       dueTime: dueTime,
+      categoryId: categoryId,
       subtasks: subtasks ?? [],
       attachments: attachments ?? [],
       createdAt: DateTime.now(),
@@ -1087,6 +1400,8 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     String? dueDate,
     bool hasTime = false,
     String? dueTime,
+    String? categoryId,
+    bool updateCategoryId = false,
     List<Subtask>? subtasks,
     List<AttachmentItem>? attachments,
   }) {
@@ -1098,6 +1413,9 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
       task.dueDate = dueDate;
       task.hasTime = hasTime;
       task.dueTime = dueTime;
+      if (updateCategoryId) {
+        task.categoryId = categoryId;
+      }
       final now = DateTime.now();
       task.updatedAt = now;
       if (subtasks != null) task.subtasks = subtasks;

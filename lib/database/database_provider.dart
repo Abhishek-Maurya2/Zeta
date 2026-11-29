@@ -1,5 +1,6 @@
 import 'app_database.dart';
 import 'daos/task_dao.dart';
+import 'daos/task_category_dao.dart';
 import 'daos/session_dao.dart';
 import 'daos/profile_dao.dart';
 import 'daos/sync_outbox_dao.dart';
@@ -19,6 +20,7 @@ class DatabaseProvider {
 
   AppDatabase? _db;
   TaskDao? _taskDao;
+  TaskCategoryDao? _taskCategoryDao;
   SessionDao? _sessionDao;
   ProfileDao? _profileDao;
   SyncOutboxDao? _syncOutboxDao;
@@ -31,6 +33,7 @@ class DatabaseProvider {
     if (_initialized && customDb == null) return;
     _db = customDb ?? AppDatabase();
     _taskDao = TaskDao(_db!);
+    _taskCategoryDao = TaskCategoryDao(_db!);
     _sessionDao = SessionDao(_db!);
     _profileDao = ProfileDao(_db!);
     _syncOutboxDao = SyncOutboxDao(_db!);
@@ -41,6 +44,11 @@ class DatabaseProvider {
   TaskDao get taskDao {
     if (!_initialized) init();
     return _taskDao!;
+  }
+
+  TaskCategoryDao get taskCategoryDao {
+    if (!_initialized) init();
+    return _taskCategoryDao!;
   }
 
   SessionDao get sessionDao {

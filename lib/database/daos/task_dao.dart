@@ -292,6 +292,22 @@ class TaskDao {
         );
   }
 
+  /// Clears [categoryId] from all tasks referencing it (active & bin) locally.
+  Future<int> clearCategoryFromTasks(
+    String categoryId, {
+    DateTime? updatedAt,
+  }) async {
+    final nowMs = (updatedAt ?? DateTime.now()).millisecondsSinceEpoch;
+    return (_db.update(_db.tasksTable)
+          ..where((t) => t.categoryId.equals(categoryId) & _owner(t.userId)))
+        .write(
+          TasksTableCompanion(
+            categoryId: const Value(null),
+            updatedAtMs: Value(nowMs),
+          ),
+        );
+  }
+
   /// Clears all rows (for testing or account sign-out).
   Future<void> clearAll() async {
     await (_db.delete(_db.tasksTable)..where((t) => _owner(t.userId))).go();

@@ -325,13 +325,13 @@ void main() {
       // Sibling nodes should be horizontally separated by at least verticalSiblingGap
       expect(c2Bounds.left, greaterThanOrEqualTo(c1Bounds.right + MindMapLayoutEngine.verticalSiblingGap - 0.01));
 
-      // Edges should be vertical with endpoints connected parent bottom to child top
+      // Edges should be vertical with endpoints exiting pill rim to child top
       expect(result.edges.length, equals(2));
       for (final edge in result.edges) {
         expect(edge.isVertical, isTrue);
         final childRect = result.nodeBounds[edge.targetId]!;
         expect(edge.startPoint.dx, closeTo(rootBounds.center.dx, 0.01));
-        expect(edge.startPoint.dy, closeTo(rootBounds.bottom, 0.01));
+        expect(edge.startPoint.dy, closeTo(rootBounds.bottom + 42.0, 0.01));
         expect(edge.endPoint.dx, closeTo(childRect.center.dx, 0.01));
         expect(edge.endPoint.dy, closeTo(childRect.top, 0.01));
       }
@@ -475,16 +475,21 @@ void main() {
       final leftRootEdge = result.edges.firstWhere((e) => e.targetId == 'c2');
       final leftChildEdge = result.edges.firstWhere((e) => e.targetId == 'gc2');
 
-      // Right-side root edge starts after the right-side collapse pill (gap 6 + pillWidth 20 = 26)
-      expect(rightEdge.startPoint.dx, closeTo(rootBounds.right + 26.0, 0.01));
+      // Right-side root edge exits cleanly at the right-side collapse pill outer rim (42px)
+      expect(rightEdge.startPoint.dx, closeTo(rootBounds.right + 42.0, 0.01));
       expect(rightEdge.startPoint.dy, closeTo(rootBounds.center.dy, 0.01));
 
       // Left-side root edge starts directly at rootBounds.left (no pill on root's left)
+      // and keeps symmetric visible curve distance (visibleCurveGap)
       expect(leftRootEdge.startPoint.dx, closeTo(rootBounds.left, 0.01));
       expect(leftRootEdge.startPoint.dy, closeTo(rootBounds.center.dy, 0.01));
+      expect(
+        rootBounds.left - c2Bounds.right,
+        closeTo(MindMapLayoutEngine.visibleCurveGap, 0.01),
+      );
 
-      // Left-side child edge starts after c2's left-side collapse pill
-      expect(leftChildEdge.startPoint.dx, closeTo(c2Bounds.left - 26.0, 0.01));
+      // Left-side child edge exits cleanly at c2's left-side collapse pill outer rim
+      expect(leftChildEdge.startPoint.dx, closeTo(c2Bounds.left - 42.0, 0.01));
       expect(leftChildEdge.startPoint.dy, closeTo(c2Bounds.center.dy, 0.01));
     });
   });

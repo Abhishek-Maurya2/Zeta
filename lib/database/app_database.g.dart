@@ -99,6 +99,17 @@ class $TasksTableTable extends TasksTable
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _categoryIdMeta = const VerificationMeta(
+    'categoryId',
+  );
+  @override
+  late final GeneratedColumn<String> categoryId = GeneratedColumn<String>(
+    'category_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _subtasksJsonMeta = const VerificationMeta(
     'subtasksJson',
   );
@@ -188,6 +199,7 @@ class $TasksTableTable extends TasksTable
     dueDate,
     hasTime,
     dueTime,
+    categoryId,
     subtasksJson,
     attachmentsJson,
     createdAtMs,
@@ -258,6 +270,12 @@ class $TasksTableTable extends TasksTable
       context.handle(
         _dueTimeMeta,
         dueTime.isAcceptableOrUnknown(data['due_time']!, _dueTimeMeta),
+      );
+    }
+    if (data.containsKey('category_id')) {
+      context.handle(
+        _categoryIdMeta,
+        categoryId.isAcceptableOrUnknown(data['category_id']!, _categoryIdMeta),
       );
     }
     if (data.containsKey('subtasks_json')) {
@@ -368,6 +386,10 @@ class $TasksTableTable extends TasksTable
         DriftSqlType.string,
         data['${effectivePrefix}due_time'],
       ),
+      categoryId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}category_id'],
+      ),
       subtasksJson: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}subtasks_json'],
@@ -414,6 +436,7 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
   final String? dueDate;
   final bool hasTime;
   final String? dueTime;
+  final String? categoryId;
   final String subtasksJson;
   final String attachmentsJson;
   final int createdAtMs;
@@ -430,6 +453,7 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
     this.dueDate,
     required this.hasTime,
     this.dueTime,
+    this.categoryId,
     required this.subtasksJson,
     required this.attachmentsJson,
     required this.createdAtMs,
@@ -456,6 +480,9 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
     map['has_time'] = Variable<bool>(hasTime);
     if (!nullToAbsent || dueTime != null) {
       map['due_time'] = Variable<String>(dueTime);
+    }
+    if (!nullToAbsent || categoryId != null) {
+      map['category_id'] = Variable<String>(categoryId);
     }
     map['subtasks_json'] = Variable<String>(subtasksJson);
     map['attachments_json'] = Variable<String>(attachmentsJson);
@@ -491,6 +518,9 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
       dueTime: dueTime == null && nullToAbsent
           ? const Value.absent()
           : Value(dueTime),
+      categoryId: categoryId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(categoryId),
       subtasksJson: Value(subtasksJson),
       attachmentsJson: Value(attachmentsJson),
       createdAtMs: Value(createdAtMs),
@@ -521,6 +551,7 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
       dueDate: serializer.fromJson<String?>(json['dueDate']),
       hasTime: serializer.fromJson<bool>(json['hasTime']),
       dueTime: serializer.fromJson<String?>(json['dueTime']),
+      categoryId: serializer.fromJson<String?>(json['categoryId']),
       subtasksJson: serializer.fromJson<String>(json['subtasksJson']),
       attachmentsJson: serializer.fromJson<String>(json['attachmentsJson']),
       createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
@@ -542,6 +573,7 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
       'dueDate': serializer.toJson<String?>(dueDate),
       'hasTime': serializer.toJson<bool>(hasTime),
       'dueTime': serializer.toJson<String?>(dueTime),
+      'categoryId': serializer.toJson<String?>(categoryId),
       'subtasksJson': serializer.toJson<String>(subtasksJson),
       'attachmentsJson': serializer.toJson<String>(attachmentsJson),
       'createdAtMs': serializer.toJson<int>(createdAtMs),
@@ -561,6 +593,7 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
     Value<String?> dueDate = const Value.absent(),
     bool? hasTime,
     Value<String?> dueTime = const Value.absent(),
+    Value<String?> categoryId = const Value.absent(),
     String? subtasksJson,
     String? attachmentsJson,
     int? createdAtMs,
@@ -577,6 +610,7 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
     dueDate: dueDate.present ? dueDate.value : this.dueDate,
     hasTime: hasTime ?? this.hasTime,
     dueTime: dueTime.present ? dueTime.value : this.dueTime,
+    categoryId: categoryId.present ? categoryId.value : this.categoryId,
     subtasksJson: subtasksJson ?? this.subtasksJson,
     attachmentsJson: attachmentsJson ?? this.attachmentsJson,
     createdAtMs: createdAtMs ?? this.createdAtMs,
@@ -601,6 +635,9 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
       dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
       hasTime: data.hasTime.present ? data.hasTime.value : this.hasTime,
       dueTime: data.dueTime.present ? data.dueTime.value : this.dueTime,
+      categoryId: data.categoryId.present
+          ? data.categoryId.value
+          : this.categoryId,
       subtasksJson: data.subtasksJson.present
           ? data.subtasksJson.value
           : this.subtasksJson,
@@ -636,6 +673,7 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
           ..write('dueDate: $dueDate, ')
           ..write('hasTime: $hasTime, ')
           ..write('dueTime: $dueTime, ')
+          ..write('categoryId: $categoryId, ')
           ..write('subtasksJson: $subtasksJson, ')
           ..write('attachmentsJson: $attachmentsJson, ')
           ..write('createdAtMs: $createdAtMs, ')
@@ -657,6 +695,7 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
     dueDate,
     hasTime,
     dueTime,
+    categoryId,
     subtasksJson,
     attachmentsJson,
     createdAtMs,
@@ -677,6 +716,7 @@ class TasksTableData extends DataClass implements Insertable<TasksTableData> {
           other.dueDate == this.dueDate &&
           other.hasTime == this.hasTime &&
           other.dueTime == this.dueTime &&
+          other.categoryId == this.categoryId &&
           other.subtasksJson == this.subtasksJson &&
           other.attachmentsJson == this.attachmentsJson &&
           other.createdAtMs == this.createdAtMs &&
@@ -695,6 +735,7 @@ class TasksTableCompanion extends UpdateCompanion<TasksTableData> {
   final Value<String?> dueDate;
   final Value<bool> hasTime;
   final Value<String?> dueTime;
+  final Value<String?> categoryId;
   final Value<String> subtasksJson;
   final Value<String> attachmentsJson;
   final Value<int> createdAtMs;
@@ -712,6 +753,7 @@ class TasksTableCompanion extends UpdateCompanion<TasksTableData> {
     this.dueDate = const Value.absent(),
     this.hasTime = const Value.absent(),
     this.dueTime = const Value.absent(),
+    this.categoryId = const Value.absent(),
     this.subtasksJson = const Value.absent(),
     this.attachmentsJson = const Value.absent(),
     this.createdAtMs = const Value.absent(),
@@ -730,6 +772,7 @@ class TasksTableCompanion extends UpdateCompanion<TasksTableData> {
     this.dueDate = const Value.absent(),
     this.hasTime = const Value.absent(),
     this.dueTime = const Value.absent(),
+    this.categoryId = const Value.absent(),
     this.subtasksJson = const Value.absent(),
     this.attachmentsJson = const Value.absent(),
     required int createdAtMs,
@@ -751,6 +794,7 @@ class TasksTableCompanion extends UpdateCompanion<TasksTableData> {
     Expression<String>? dueDate,
     Expression<bool>? hasTime,
     Expression<String>? dueTime,
+    Expression<String>? categoryId,
     Expression<String>? subtasksJson,
     Expression<String>? attachmentsJson,
     Expression<int>? createdAtMs,
@@ -769,6 +813,7 @@ class TasksTableCompanion extends UpdateCompanion<TasksTableData> {
       if (dueDate != null) 'due_date': dueDate,
       if (hasTime != null) 'has_time': hasTime,
       if (dueTime != null) 'due_time': dueTime,
+      if (categoryId != null) 'category_id': categoryId,
       if (subtasksJson != null) 'subtasks_json': subtasksJson,
       if (attachmentsJson != null) 'attachments_json': attachmentsJson,
       if (createdAtMs != null) 'created_at_ms': createdAtMs,
@@ -789,6 +834,7 @@ class TasksTableCompanion extends UpdateCompanion<TasksTableData> {
     Value<String?>? dueDate,
     Value<bool>? hasTime,
     Value<String?>? dueTime,
+    Value<String?>? categoryId,
     Value<String>? subtasksJson,
     Value<String>? attachmentsJson,
     Value<int>? createdAtMs,
@@ -807,6 +853,7 @@ class TasksTableCompanion extends UpdateCompanion<TasksTableData> {
       dueDate: dueDate ?? this.dueDate,
       hasTime: hasTime ?? this.hasTime,
       dueTime: dueTime ?? this.dueTime,
+      categoryId: categoryId ?? this.categoryId,
       subtasksJson: subtasksJson ?? this.subtasksJson,
       attachmentsJson: attachmentsJson ?? this.attachmentsJson,
       createdAtMs: createdAtMs ?? this.createdAtMs,
@@ -844,6 +891,9 @@ class TasksTableCompanion extends UpdateCompanion<TasksTableData> {
     }
     if (dueTime.present) {
       map['due_time'] = Variable<String>(dueTime.value);
+    }
+    if (categoryId.present) {
+      map['category_id'] = Variable<String>(categoryId.value);
     }
     if (subtasksJson.present) {
       map['subtasks_json'] = Variable<String>(subtasksJson.value);
@@ -883,11 +933,647 @@ class TasksTableCompanion extends UpdateCompanion<TasksTableData> {
           ..write('dueDate: $dueDate, ')
           ..write('hasTime: $hasTime, ')
           ..write('dueTime: $dueTime, ')
+          ..write('categoryId: $categoryId, ')
           ..write('subtasksJson: $subtasksJson, ')
           ..write('attachmentsJson: $attachmentsJson, ')
           ..write('createdAtMs: $createdAtMs, ')
           ..write('updatedAtMs: $updatedAtMs, ')
           ..write('completedAtMs: $completedAtMs, ')
+          ..write('deletedAtMs: $deletedAtMs, ')
+          ..write('lastSyncedAtMs: $lastSyncedAtMs, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TaskCategoriesTableTable extends TaskCategoriesTable
+    with TableInfo<$TaskCategoriesTableTable, TaskCategoriesTableData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TaskCategoriesTableTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _colorValueMeta = const VerificationMeta(
+    'colorValue',
+  );
+  @override
+  late final GeneratedColumn<int> colorValue = GeneratedColumn<int>(
+    'color_value',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _iconKeyMeta = const VerificationMeta(
+    'iconKey',
+  );
+  @override
+  late final GeneratedColumn<String> iconKey = GeneratedColumn<String>(
+    'icon_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _createdAtMsMeta = const VerificationMeta(
+    'createdAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> createdAtMs = GeneratedColumn<int>(
+    'created_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMsMeta = const VerificationMeta(
+    'updatedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAtMs = GeneratedColumn<int>(
+    'updated_at_ms',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedAtMsMeta = const VerificationMeta(
+    'deletedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> deletedAtMs = GeneratedColumn<int>(
+    'deleted_at_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastSyncedAtMsMeta = const VerificationMeta(
+    'lastSyncedAtMs',
+  );
+  @override
+  late final GeneratedColumn<int> lastSyncedAtMs = GeneratedColumn<int>(
+    'last_synced_at_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    userId,
+    name,
+    colorValue,
+    iconKey,
+    sortOrder,
+    createdAtMs,
+    updatedAtMs,
+    deletedAtMs,
+    lastSyncedAtMs,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'task_categories';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TaskCategoriesTableData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('color_value')) {
+      context.handle(
+        _colorValueMeta,
+        colorValue.isAcceptableOrUnknown(data['color_value']!, _colorValueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_colorValueMeta);
+    }
+    if (data.containsKey('icon_key')) {
+      context.handle(
+        _iconKeyMeta,
+        iconKey.isAcceptableOrUnknown(data['icon_key']!, _iconKeyMeta),
+      );
+    }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
+    if (data.containsKey('created_at_ms')) {
+      context.handle(
+        _createdAtMsMeta,
+        createdAtMs.isAcceptableOrUnknown(
+          data['created_at_ms']!,
+          _createdAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMsMeta);
+    }
+    if (data.containsKey('updated_at_ms')) {
+      context.handle(
+        _updatedAtMsMeta,
+        updatedAtMs.isAcceptableOrUnknown(
+          data['updated_at_ms']!,
+          _updatedAtMsMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMsMeta);
+    }
+    if (data.containsKey('deleted_at_ms')) {
+      context.handle(
+        _deletedAtMsMeta,
+        deletedAtMs.isAcceptableOrUnknown(
+          data['deleted_at_ms']!,
+          _deletedAtMsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_synced_at_ms')) {
+      context.handle(
+        _lastSyncedAtMsMeta,
+        lastSyncedAtMs.isAcceptableOrUnknown(
+          data['last_synced_at_ms']!,
+          _lastSyncedAtMsMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TaskCategoriesTableData map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TaskCategoriesTableData(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      ),
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      colorValue: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}color_value'],
+      )!,
+      iconKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}icon_key'],
+      ),
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
+      createdAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at_ms'],
+      )!,
+      updatedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at_ms'],
+      )!,
+      deletedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}deleted_at_ms'],
+      ),
+      lastSyncedAtMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}last_synced_at_ms'],
+      ),
+    );
+  }
+
+  @override
+  $TaskCategoriesTableTable createAlias(String alias) {
+    return $TaskCategoriesTableTable(attachedDatabase, alias);
+  }
+}
+
+class TaskCategoriesTableData extends DataClass
+    implements Insertable<TaskCategoriesTableData> {
+  final String id;
+  final String? userId;
+  final String name;
+  final int colorValue;
+  final String? iconKey;
+  final int sortOrder;
+  final int createdAtMs;
+  final int updatedAtMs;
+  final int? deletedAtMs;
+  final int? lastSyncedAtMs;
+  const TaskCategoriesTableData({
+    required this.id,
+    this.userId,
+    required this.name,
+    required this.colorValue,
+    this.iconKey,
+    required this.sortOrder,
+    required this.createdAtMs,
+    required this.updatedAtMs,
+    this.deletedAtMs,
+    this.lastSyncedAtMs,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    if (!nullToAbsent || userId != null) {
+      map['user_id'] = Variable<String>(userId);
+    }
+    map['name'] = Variable<String>(name);
+    map['color_value'] = Variable<int>(colorValue);
+    if (!nullToAbsent || iconKey != null) {
+      map['icon_key'] = Variable<String>(iconKey);
+    }
+    map['sort_order'] = Variable<int>(sortOrder);
+    map['created_at_ms'] = Variable<int>(createdAtMs);
+    map['updated_at_ms'] = Variable<int>(updatedAtMs);
+    if (!nullToAbsent || deletedAtMs != null) {
+      map['deleted_at_ms'] = Variable<int>(deletedAtMs);
+    }
+    if (!nullToAbsent || lastSyncedAtMs != null) {
+      map['last_synced_at_ms'] = Variable<int>(lastSyncedAtMs);
+    }
+    return map;
+  }
+
+  TaskCategoriesTableCompanion toCompanion(bool nullToAbsent) {
+    return TaskCategoriesTableCompanion(
+      id: Value(id),
+      userId: userId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(userId),
+      name: Value(name),
+      colorValue: Value(colorValue),
+      iconKey: iconKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(iconKey),
+      sortOrder: Value(sortOrder),
+      createdAtMs: Value(createdAtMs),
+      updatedAtMs: Value(updatedAtMs),
+      deletedAtMs: deletedAtMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(deletedAtMs),
+      lastSyncedAtMs: lastSyncedAtMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastSyncedAtMs),
+    );
+  }
+
+  factory TaskCategoriesTableData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TaskCategoriesTableData(
+      id: serializer.fromJson<String>(json['id']),
+      userId: serializer.fromJson<String?>(json['userId']),
+      name: serializer.fromJson<String>(json['name']),
+      colorValue: serializer.fromJson<int>(json['colorValue']),
+      iconKey: serializer.fromJson<String?>(json['iconKey']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      createdAtMs: serializer.fromJson<int>(json['createdAtMs']),
+      updatedAtMs: serializer.fromJson<int>(json['updatedAtMs']),
+      deletedAtMs: serializer.fromJson<int?>(json['deletedAtMs']),
+      lastSyncedAtMs: serializer.fromJson<int?>(json['lastSyncedAtMs']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'userId': serializer.toJson<String?>(userId),
+      'name': serializer.toJson<String>(name),
+      'colorValue': serializer.toJson<int>(colorValue),
+      'iconKey': serializer.toJson<String?>(iconKey),
+      'sortOrder': serializer.toJson<int>(sortOrder),
+      'createdAtMs': serializer.toJson<int>(createdAtMs),
+      'updatedAtMs': serializer.toJson<int>(updatedAtMs),
+      'deletedAtMs': serializer.toJson<int?>(deletedAtMs),
+      'lastSyncedAtMs': serializer.toJson<int?>(lastSyncedAtMs),
+    };
+  }
+
+  TaskCategoriesTableData copyWith({
+    String? id,
+    Value<String?> userId = const Value.absent(),
+    String? name,
+    int? colorValue,
+    Value<String?> iconKey = const Value.absent(),
+    int? sortOrder,
+    int? createdAtMs,
+    int? updatedAtMs,
+    Value<int?> deletedAtMs = const Value.absent(),
+    Value<int?> lastSyncedAtMs = const Value.absent(),
+  }) => TaskCategoriesTableData(
+    id: id ?? this.id,
+    userId: userId.present ? userId.value : this.userId,
+    name: name ?? this.name,
+    colorValue: colorValue ?? this.colorValue,
+    iconKey: iconKey.present ? iconKey.value : this.iconKey,
+    sortOrder: sortOrder ?? this.sortOrder,
+    createdAtMs: createdAtMs ?? this.createdAtMs,
+    updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+    deletedAtMs: deletedAtMs.present ? deletedAtMs.value : this.deletedAtMs,
+    lastSyncedAtMs: lastSyncedAtMs.present
+        ? lastSyncedAtMs.value
+        : this.lastSyncedAtMs,
+  );
+  TaskCategoriesTableData copyWithCompanion(TaskCategoriesTableCompanion data) {
+    return TaskCategoriesTableData(
+      id: data.id.present ? data.id.value : this.id,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      name: data.name.present ? data.name.value : this.name,
+      colorValue: data.colorValue.present
+          ? data.colorValue.value
+          : this.colorValue,
+      iconKey: data.iconKey.present ? data.iconKey.value : this.iconKey,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      createdAtMs: data.createdAtMs.present
+          ? data.createdAtMs.value
+          : this.createdAtMs,
+      updatedAtMs: data.updatedAtMs.present
+          ? data.updatedAtMs.value
+          : this.updatedAtMs,
+      deletedAtMs: data.deletedAtMs.present
+          ? data.deletedAtMs.value
+          : this.deletedAtMs,
+      lastSyncedAtMs: data.lastSyncedAtMs.present
+          ? data.lastSyncedAtMs.value
+          : this.lastSyncedAtMs,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskCategoriesTableData(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('name: $name, ')
+          ..write('colorValue: $colorValue, ')
+          ..write('iconKey: $iconKey, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
+          ..write('deletedAtMs: $deletedAtMs, ')
+          ..write('lastSyncedAtMs: $lastSyncedAtMs')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    userId,
+    name,
+    colorValue,
+    iconKey,
+    sortOrder,
+    createdAtMs,
+    updatedAtMs,
+    deletedAtMs,
+    lastSyncedAtMs,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TaskCategoriesTableData &&
+          other.id == this.id &&
+          other.userId == this.userId &&
+          other.name == this.name &&
+          other.colorValue == this.colorValue &&
+          other.iconKey == this.iconKey &&
+          other.sortOrder == this.sortOrder &&
+          other.createdAtMs == this.createdAtMs &&
+          other.updatedAtMs == this.updatedAtMs &&
+          other.deletedAtMs == this.deletedAtMs &&
+          other.lastSyncedAtMs == this.lastSyncedAtMs);
+}
+
+class TaskCategoriesTableCompanion
+    extends UpdateCompanion<TaskCategoriesTableData> {
+  final Value<String> id;
+  final Value<String?> userId;
+  final Value<String> name;
+  final Value<int> colorValue;
+  final Value<String?> iconKey;
+  final Value<int> sortOrder;
+  final Value<int> createdAtMs;
+  final Value<int> updatedAtMs;
+  final Value<int?> deletedAtMs;
+  final Value<int?> lastSyncedAtMs;
+  final Value<int> rowid;
+  const TaskCategoriesTableCompanion({
+    this.id = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.colorValue = const Value.absent(),
+    this.iconKey = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    this.createdAtMs = const Value.absent(),
+    this.updatedAtMs = const Value.absent(),
+    this.deletedAtMs = const Value.absent(),
+    this.lastSyncedAtMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TaskCategoriesTableCompanion.insert({
+    required String id,
+    this.userId = const Value.absent(),
+    required String name,
+    required int colorValue,
+    this.iconKey = const Value.absent(),
+    this.sortOrder = const Value.absent(),
+    required int createdAtMs,
+    required int updatedAtMs,
+    this.deletedAtMs = const Value.absent(),
+    this.lastSyncedAtMs = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       colorValue = Value(colorValue),
+       createdAtMs = Value(createdAtMs),
+       updatedAtMs = Value(updatedAtMs);
+  static Insertable<TaskCategoriesTableData> custom({
+    Expression<String>? id,
+    Expression<String>? userId,
+    Expression<String>? name,
+    Expression<int>? colorValue,
+    Expression<String>? iconKey,
+    Expression<int>? sortOrder,
+    Expression<int>? createdAtMs,
+    Expression<int>? updatedAtMs,
+    Expression<int>? deletedAtMs,
+    Expression<int>? lastSyncedAtMs,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (userId != null) 'user_id': userId,
+      if (name != null) 'name': name,
+      if (colorValue != null) 'color_value': colorValue,
+      if (iconKey != null) 'icon_key': iconKey,
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (createdAtMs != null) 'created_at_ms': createdAtMs,
+      if (updatedAtMs != null) 'updated_at_ms': updatedAtMs,
+      if (deletedAtMs != null) 'deleted_at_ms': deletedAtMs,
+      if (lastSyncedAtMs != null) 'last_synced_at_ms': lastSyncedAtMs,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TaskCategoriesTableCompanion copyWith({
+    Value<String>? id,
+    Value<String?>? userId,
+    Value<String>? name,
+    Value<int>? colorValue,
+    Value<String?>? iconKey,
+    Value<int>? sortOrder,
+    Value<int>? createdAtMs,
+    Value<int>? updatedAtMs,
+    Value<int?>? deletedAtMs,
+    Value<int?>? lastSyncedAtMs,
+    Value<int>? rowid,
+  }) {
+    return TaskCategoriesTableCompanion(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      name: name ?? this.name,
+      colorValue: colorValue ?? this.colorValue,
+      iconKey: iconKey ?? this.iconKey,
+      sortOrder: sortOrder ?? this.sortOrder,
+      createdAtMs: createdAtMs ?? this.createdAtMs,
+      updatedAtMs: updatedAtMs ?? this.updatedAtMs,
+      deletedAtMs: deletedAtMs ?? this.deletedAtMs,
+      lastSyncedAtMs: lastSyncedAtMs ?? this.lastSyncedAtMs,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (colorValue.present) {
+      map['color_value'] = Variable<int>(colorValue.value);
+    }
+    if (iconKey.present) {
+      map['icon_key'] = Variable<String>(iconKey.value);
+    }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
+    if (createdAtMs.present) {
+      map['created_at_ms'] = Variable<int>(createdAtMs.value);
+    }
+    if (updatedAtMs.present) {
+      map['updated_at_ms'] = Variable<int>(updatedAtMs.value);
+    }
+    if (deletedAtMs.present) {
+      map['deleted_at_ms'] = Variable<int>(deletedAtMs.value);
+    }
+    if (lastSyncedAtMs.present) {
+      map['last_synced_at_ms'] = Variable<int>(lastSyncedAtMs.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskCategoriesTableCompanion(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('name: $name, ')
+          ..write('colorValue: $colorValue, ')
+          ..write('iconKey: $iconKey, ')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('createdAtMs: $createdAtMs, ')
+          ..write('updatedAtMs: $updatedAtMs, ')
           ..write('deletedAtMs: $deletedAtMs, ')
           ..write('lastSyncedAtMs: $lastSyncedAtMs, ')
           ..write('rowid: $rowid')
@@ -2341,6 +3027,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $TasksTableTable tasksTable = $TasksTableTable(this);
+  late final $TaskCategoriesTableTable taskCategoriesTable =
+      $TaskCategoriesTableTable(this);
   late final $PomodoroSessionsTableTable pomodoroSessionsTable =
       $PomodoroSessionsTableTable(this);
   late final $ProfilesTableTable profilesTable = $ProfilesTableTable(this);
@@ -2351,6 +3039,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     tasksTable,
+    taskCategoriesTable,
     pomodoroSessionsTable,
     profilesTable,
     mindmapsTable,
@@ -2366,6 +3055,7 @@ typedef $$TasksTableTableCreateCompanionBuilder = TasksTableCompanion Function({
   Value<String?> dueDate,
   Value<bool> hasTime,
   Value<String?> dueTime,
+  Value<String?> categoryId,
   Value<String> subtasksJson,
   Value<String> attachmentsJson,
   required int createdAtMs,
@@ -2384,6 +3074,7 @@ typedef $$TasksTableTableUpdateCompanionBuilder = TasksTableCompanion Function({
   Value<String?> dueDate,
   Value<bool> hasTime,
   Value<String?> dueTime,
+  Value<String?> categoryId,
   Value<String> subtasksJson,
   Value<String> attachmentsJson,
   Value<int> createdAtMs,
@@ -2440,6 +3131,11 @@ class $$TasksTableTableFilterComposer
 
   ColumnFilters<String> get dueTime => $composableBuilder(
     column: $table.dueTime,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2528,6 +3224,11 @@ class $$TasksTableTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get subtasksJson => $composableBuilder(
     column: $table.subtasksJson,
     builder: (column) => ColumnOrderings(column),
@@ -2598,6 +3299,11 @@ class $$TasksTableTableAnnotationComposer
 
   GeneratedColumn<String> get dueTime =>
       $composableBuilder(column: $table.dueTime, builder: (column) => column);
+
+  GeneratedColumn<String> get categoryId => $composableBuilder(
+    column: $table.categoryId,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get subtasksJson => $composableBuilder(
     column: $table.subtasksJson,
@@ -2674,6 +3380,7 @@ class $$TasksTableTableTableManager
                 Value<String?> dueDate = const Value.absent(),
                 Value<bool> hasTime = const Value.absent(),
                 Value<String?> dueTime = const Value.absent(),
+                Value<String?> categoryId = const Value.absent(),
                 Value<String> subtasksJson = const Value.absent(),
                 Value<String> attachmentsJson = const Value.absent(),
                 Value<int> createdAtMs = const Value.absent(),
@@ -2691,6 +3398,7 @@ class $$TasksTableTableTableManager
                 dueDate: dueDate,
                 hasTime: hasTime,
                 dueTime: dueTime,
+                categoryId: categoryId,
                 subtasksJson: subtasksJson,
                 attachmentsJson: attachmentsJson,
                 createdAtMs: createdAtMs,
@@ -2710,6 +3418,7 @@ class $$TasksTableTableTableManager
                 Value<String?> dueDate = const Value.absent(),
                 Value<bool> hasTime = const Value.absent(),
                 Value<String?> dueTime = const Value.absent(),
+                Value<String?> categoryId = const Value.absent(),
                 Value<String> subtasksJson = const Value.absent(),
                 Value<String> attachmentsJson = const Value.absent(),
                 required int createdAtMs,
@@ -2727,6 +3436,7 @@ class $$TasksTableTableTableManager
                 dueDate: dueDate,
                 hasTime: hasTime,
                 dueTime: dueTime,
+                categoryId: categoryId,
                 subtasksJson: subtasksJson,
                 attachmentsJson: attachmentsJson,
                 createdAtMs: createdAtMs,
@@ -2768,6 +3478,339 @@ typedef $$TasksTableTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $TasksTableTable, TasksTableData>,
       ),
       TasksTableData,
+      PrefetchHooks Function()
+    >;
+typedef $$TaskCategoriesTableTableCreateCompanionBuilder =
+    TaskCategoriesTableCompanion Function({
+      required String id,
+      Value<String?> userId,
+      required String name,
+      required int colorValue,
+      Value<String?> iconKey,
+      Value<int> sortOrder,
+      required int createdAtMs,
+      required int updatedAtMs,
+      Value<int?> deletedAtMs,
+      Value<int?> lastSyncedAtMs,
+      Value<int> rowid,
+    });
+typedef $$TaskCategoriesTableTableUpdateCompanionBuilder =
+    TaskCategoriesTableCompanion Function({
+      Value<String> id,
+      Value<String?> userId,
+      Value<String> name,
+      Value<int> colorValue,
+      Value<String?> iconKey,
+      Value<int> sortOrder,
+      Value<int> createdAtMs,
+      Value<int> updatedAtMs,
+      Value<int?> deletedAtMs,
+      Value<int?> lastSyncedAtMs,
+      Value<int> rowid,
+    });
+
+class $$TaskCategoriesTableTableFilterComposer
+    extends Composer<_$AppDatabase, $TaskCategoriesTableTable> {
+  $$TaskCategoriesTableTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get iconKey => $composableBuilder(
+    column: $table.iconKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get deletedAtMs => $composableBuilder(
+    column: $table.deletedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get lastSyncedAtMs => $composableBuilder(
+    column: $table.lastSyncedAtMs,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TaskCategoriesTableTableOrderingComposer
+    extends Composer<_$AppDatabase, $TaskCategoriesTableTable> {
+  $$TaskCategoriesTableTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get iconKey => $composableBuilder(
+    column: $table.iconKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sortOrder => $composableBuilder(
+    column: $table.sortOrder,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get deletedAtMs => $composableBuilder(
+    column: $table.deletedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get lastSyncedAtMs => $composableBuilder(
+    column: $table.lastSyncedAtMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TaskCategoriesTableTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TaskCategoriesTableTable> {
+  $$TaskCategoriesTableTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<int> get colorValue => $composableBuilder(
+    column: $table.colorValue,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get iconKey =>
+      $composableBuilder(column: $table.iconKey, builder: (column) => column);
+
+  GeneratedColumn<int> get sortOrder =>
+      $composableBuilder(column: $table.sortOrder, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAtMs => $composableBuilder(
+    column: $table.createdAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get updatedAtMs => $composableBuilder(
+    column: $table.updatedAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get deletedAtMs => $composableBuilder(
+    column: $table.deletedAtMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get lastSyncedAtMs => $composableBuilder(
+    column: $table.lastSyncedAtMs,
+    builder: (column) => column,
+  );
+}
+
+class $$TaskCategoriesTableTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TaskCategoriesTableTable,
+          TaskCategoriesTableData,
+          $$TaskCategoriesTableTableFilterComposer,
+          $$TaskCategoriesTableTableOrderingComposer,
+          $$TaskCategoriesTableTableAnnotationComposer,
+          $$TaskCategoriesTableTableCreateCompanionBuilder,
+          $$TaskCategoriesTableTableUpdateCompanionBuilder,
+          (
+            TaskCategoriesTableData,
+            BaseReferences<
+              _$AppDatabase,
+              $TaskCategoriesTableTable,
+              TaskCategoriesTableData
+            >,
+          ),
+          TaskCategoriesTableData,
+          PrefetchHooks Function()
+        > {
+  $$TaskCategoriesTableTableTableManager(
+    _$AppDatabase db,
+    $TaskCategoriesTableTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TaskCategoriesTableTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TaskCategoriesTableTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$TaskCategoriesTableTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String?> userId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<int> colorValue = const Value.absent(),
+                Value<String?> iconKey = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                Value<int> createdAtMs = const Value.absent(),
+                Value<int> updatedAtMs = const Value.absent(),
+                Value<int?> deletedAtMs = const Value.absent(),
+                Value<int?> lastSyncedAtMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TaskCategoriesTableCompanion(
+                id: id,
+                userId: userId,
+                name: name,
+                colorValue: colorValue,
+                iconKey: iconKey,
+                sortOrder: sortOrder,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+                deletedAtMs: deletedAtMs,
+                lastSyncedAtMs: lastSyncedAtMs,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                Value<String?> userId = const Value.absent(),
+                required String name,
+                required int colorValue,
+                Value<String?> iconKey = const Value.absent(),
+                Value<int> sortOrder = const Value.absent(),
+                required int createdAtMs,
+                required int updatedAtMs,
+                Value<int?> deletedAtMs = const Value.absent(),
+                Value<int?> lastSyncedAtMs = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TaskCategoriesTableCompanion.insert(
+                id: id,
+                userId: userId,
+                name: name,
+                colorValue: colorValue,
+                iconKey: iconKey,
+                sortOrder: sortOrder,
+                createdAtMs: createdAtMs,
+                updatedAtMs: updatedAtMs,
+                deletedAtMs: deletedAtMs,
+                lastSyncedAtMs: lastSyncedAtMs,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $TaskCategoriesTableTable,
+                    TaskCategoriesTableData
+                  >(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $TaskCategoriesTableTable,
+                    TaskCategoriesTableData
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TaskCategoriesTableTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TaskCategoriesTableTable,
+      TaskCategoriesTableData,
+      $$TaskCategoriesTableTableFilterComposer,
+      $$TaskCategoriesTableTableOrderingComposer,
+      $$TaskCategoriesTableTableAnnotationComposer,
+      $$TaskCategoriesTableTableCreateCompanionBuilder,
+      $$TaskCategoriesTableTableUpdateCompanionBuilder,
+      (
+        TaskCategoriesTableData,
+        BaseReferences<
+          _$AppDatabase,
+          $TaskCategoriesTableTable,
+          TaskCategoriesTableData
+        >,
+      ),
+      TaskCategoriesTableData,
       PrefetchHooks Function()
     >;
 typedef $$PomodoroSessionsTableTableCreateCompanionBuilder =
@@ -3569,6 +4612,8 @@ class $AppDatabaseManager {
   $AppDatabaseManager(this._db);
   $$TasksTableTableTableManager get tasksTable =>
       $$TasksTableTableTableManager(_db, _db.tasksTable);
+  $$TaskCategoriesTableTableTableManager get taskCategoriesTable =>
+      $$TaskCategoriesTableTableTableManager(_db, _db.taskCategoriesTable);
   $$PomodoroSessionsTableTableTableManager get pomodoroSessionsTable =>
       $$PomodoroSessionsTableTableTableManager(_db, _db.pomodoroSessionsTable);
   $$ProfilesTableTableTableManager get profilesTable =>

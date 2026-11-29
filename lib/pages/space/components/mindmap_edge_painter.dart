@@ -23,6 +23,10 @@ class MindMapEdgePainter extends CustomPainter {
     ..strokeJoin = StrokeJoin.round
     ..isAntiAlias = true;
 
+  static final Paint _anchorPaint = Paint()
+    ..style = PaintingStyle.fill
+    ..isAntiAlias = true;
+
   const MindMapEdgePainter({
     required this.edges,
     this.hoveredNodeId,
@@ -58,24 +62,28 @@ class MindMapEdgePainter extends CustomPainter {
       final Path path;
       if (edge.isVertical) {
         final dy = end.dy - start.dy;
-        final cp1 = Offset(start.dx, start.dy + dy * 0.55);
-        final cp2 = Offset(end.dx, end.dy - dy * 0.55);
+        final absDy = dy.abs();
+        final signY = dy >= 0 ? 1.0 : -1.0;
+        final c1Y = start.dy + signY * (absDy * 0.54);
+        final c2Y = end.dy - signY * (absDy * 0.46);
         path = Path()
           ..moveTo(start.dx, start.dy)
-          ..cubicTo(cp1.dx, cp1.dy, cp2.dx, cp2.dy, end.dx, end.dy);
+          ..cubicTo(start.dx, c1Y, end.dx, c2Y, end.dx, end.dy);
       } else {
         final dx = end.dx - start.dx;
-        final cp1 = Offset(start.dx + dx * 0.55, start.dy);
-        final cp2 = Offset(end.dx - dx * 0.55, end.dy);
+        final absDx = dx.abs();
+        final signX = dx >= 0 ? 1.0 : -1.0;
+        final c1X = start.dx + signX * (absDx * 0.54);
+        final c2X = end.dx - signX * (absDx * 0.46);
         path = Path()
           ..moveTo(start.dx, start.dy)
-          ..cubicTo(cp1.dx, cp1.dy, cp2.dx, cp2.dy, end.dx, end.dy);
+          ..cubicTo(c1X, start.dy, c2X, end.dy, end.dx, end.dy);
       }
 
       if (isHighlighted) {
         _highlightHaloPaint
-          ..color = edge.color.withValues(alpha: isDark ? 0.22 : 0.14)
-          ..strokeWidth = strokeWidth + 4.0;
+          ..color = edge.color.withValues(alpha: isDark ? 0.24 : 0.16)
+          ..strokeWidth = strokeWidth + 4.5;
         canvas.drawPath(path, _highlightHaloPaint);
       }
 
@@ -83,15 +91,21 @@ class MindMapEdgePainter extends CustomPainter {
       if (isHighlighted) {
         lineAlpha = 1.0;
       } else if (hasFocus) {
-        lineAlpha = isDark ? 0.45 : 0.40;
+        lineAlpha = isDark ? 0.40 : 0.35;
       } else {
-        lineAlpha = isDark ? 0.88 : 0.82;
+        lineAlpha = isDark ? 0.90 : 0.84;
       }
 
+      final strokeColor = edge.color.withValues(alpha: lineAlpha);
       _corePaint
-        ..color = edge.color.withValues(alpha: lineAlpha)
+        ..color = strokeColor
         ..strokeWidth = strokeWidth;
       canvas.drawPath(path, _corePaint);
+
+      _anchorPaint.color = strokeColor;
+      final anchorRadius =
+          isHighlighted ? strokeWidth * 1.35 : strokeWidth * 1.15;
+      canvas.drawCircle(end, anchorRadius, _anchorPaint);
     }
   }
 

@@ -26,10 +26,13 @@ class MindMapLayoutResult {
 
 /// Dynamic Walker / Reingold-Tilford hierarchy layout engine.
 class MindMapLayoutEngine {
-  static const double siblingGap = 24.0;
-  static const double levelGap = 84.0;
-  static const double verticalSiblingGap = 28.0;
-  static const double verticalLevelGap = 80.0;
+  static const double siblingGap = 32.0;
+  static const double subtreeExtraGap = 18.0;
+  static const double visibleCurveGap = 72.0;
+  static const double levelGap = 118.0; // 46px single pill + 72px curve span
+  static const double verticalSiblingGap = 36.0;
+  static const double verticalSubtreeExtraGap = 18.0;
+  static const double verticalLevelGap = 116.0; // 46px pill + 70px curve span
   static const double canvasOriginX = 4000.0;
   static const double canvasOriginY = 4000.0;
 
@@ -139,8 +142,10 @@ class MindMapLayoutEngine {
     );
 
     // Step 0: Pre-index children by parentId to achieve O(N) hierarchy traversal
+    final nodesById = <String, MindMapNode>{};
     final childrenByParentId = <String?, List<MindMapNode>>{};
     for (final node in mindMap.nodes) {
+      nodesById[node.id] = node;
       (childrenByParentId[node.parentId] ??= []).add(node);
     }
     for (final list in childrenByParentId.values) {
@@ -225,6 +230,7 @@ class MindMapLayoutEngine {
     } else if (!isBalanced) {
       // Standard Horizontal (Left-to-Right)
       _layoutBranchSubtrees(
+        nodesById: nodesById,
         childrenByParentId: childrenByParentId,
         parentRect: rootRect,
         children: rootChildren,
@@ -252,6 +258,7 @@ class MindMapLayoutEngine {
 
       if (rightChildren.isNotEmpty) {
         _layoutBranchSubtrees(
+          nodesById: nodesById,
           childrenByParentId: childrenByParentId,
           parentRect: rootRect,
           children: rightChildren,
@@ -269,6 +276,7 @@ class MindMapLayoutEngine {
 
       if (leftChildren.isNotEmpty) {
         _layoutBranchSubtrees(
+          nodesById: nodesById,
           childrenByParentId: childrenByParentId,
           parentRect: rootRect,
           children: leftChildren,
@@ -314,7 +322,43 @@ class MindMapLayoutEngine {
     );
   }
 
+  static bool _hasExpandedSubtree(
+    MindMapNode node,
+    Map<String?, List<MindMapNode>> childrenByParentId,
+  ) {
+    if (node.isCollapsed) return false;
+    final children = childrenByParentId[node.id];
+    return children != null && children.isNotEmpty;
+  }
+
+  static double _horizontalSiblingSpacing(
+    MindMapNode a,
+    MindMapNode b,
+    Map<String?, List<MindMapNode>> childrenByParentId,
+  ) {
+    final extra =
+        (_hasExpandedSubtree(a, childrenByParentId) ||
+            _hasExpandedSubtree(b, childrenByParentId))
+        ? subtreeExtraGap
+        : 0.0;
+    return siblingGap + extra;
+  }
+
+  static double _verticalSiblingSpacing(
+    MindMapNode a,
+    MindMapNode b,
+    Map<String?, List<MindMapNode>> childrenByParentId,
+  ) {
+    final extra =
+        (_hasExpandedSubtree(a, childrenByParentId) ||
+            _hasExpandedSubtree(b, childrenByParentId))
+        ? verticalSubtreeExtraGap
+        : 0.0;
+    return verticalSiblingGap + extra;
+  }
+
   static void _layoutBranchSubtrees({
+    required Map<String, MindMapNode> nodesById,
     required Map<String?, List<MindMapNode>> childrenByParentId,
     required Rect parentRect,
     required List<MindMapNode> children,
@@ -330,6 +374,21 @@ class MindMapLayoutEngine {
   }) {
     if (children.isEmpty) return;
 
+    final parentId = children.first.parentId;
+    final parentHasRevision =
+        parentId != null &&
+        (nodesById[parentId]?.style.revisionEnabled ?? false);
+    final isLeftRootBranch = isLeft && depth == 1;
+    final hasDualPills = parentHasRevision && !isLeftRootBranch;
+    final double effectiveLevelGap;
+    if (isLeftRootBranch) {
+      effectiveLevelGap = visibleCurveGap;
+    } else if (hasDualPills) {
+      effectiveLevelGap = levelGap + 42.0; // 88px dual pills + 72px curve span
+    } else {
+      effectiveLevelGap = levelGap; // 46px single pill + 72px curve span
+    }
+
     // Calculate subtree heights recursively
     final subtreeHeights = <String, double>{};
     for (final child in children) {
@@ -344,7 +403,11 @@ class MindMapLayoutEngine {
     for (int i = 0; i < children.length; i++) {
       totalHeight += subtreeHeights[children[i].id]!;
       if (i < children.length - 1) {
-        totalHeight += siblingGap;
+        totalHeight += _horizontalSiblingSpacing(
+          children[i],
+          children[i + 1],
+          childrenByParentId,
+        );
       }
     }
 
@@ -358,8 +421,8 @@ class MindMapLayoutEngine {
 
       final childY = currentY + (stHeight / 2.0) - (childSize.height / 2.0);
       final childX = isLeft
-          ? parentRect.left - levelGap - childSize.width
-          : parentRect.right + levelGap;
+          ? parentRect.left - effectiveLevelGap - childSize.width
+          : parentRect.right + effectiveLevelGap;
 
       final childRect = Rect.fromLTWH(
         childX,
@@ -377,12 +440,11 @@ class MindMapLayoutEngine {
       final branchColor = _nodeColorForDepth(depth, isDark);
       nodeColors[child.id] = branchColor;
 
-      // Create procedural edge starting from the external '<' / '>' pill
-      // (In balanced/dual-sided mode, the root's collapse pill is only on the
-      // right side, so left-side depth-1 edges start directly at parentRect.left.)
-      const pillOffset = 26.0;
-      final effectiveStartOffset = (isLeft && depth == 1) ? 0.0 : pillOffset;
-      final strokeWidth = depth == 1 ? 2.0 : 1.7;
+      // Start the string cleanly at the outer rim of the pill cluster (4px tucked
+      // behind the pill edge so it connects seamlessly without wasting curve length).
+      final pillOffset = hasDualPills ? 84.0 : 42.0;
+      final effectiveStartOffset = isLeftRootBranch ? 0.0 : pillOffset;
+      final strokeWidth = depth == 1 ? 2.5 : (depth == 2 ? 2.1 : 1.8);
       final startPoint = isLeft
           ? Offset(parentRect.left - effectiveStartOffset, parentRect.center.dy)
           : Offset(parentRect.right + effectiveStartOffset, parentRect.center.dy);
@@ -407,6 +469,7 @@ class MindMapLayoutEngine {
         final grandChildren = childrenByParentId[child.id] ?? const [];
         if (grandChildren.isNotEmpty) {
           _layoutBranchSubtrees(
+            nodesById: nodesById,
             childrenByParentId: childrenByParentId,
             parentRect: childRect,
             children: grandChildren,
@@ -423,7 +486,15 @@ class MindMapLayoutEngine {
         }
       }
 
-      currentY += stHeight + siblingGap;
+      if (i < children.length - 1) {
+        currentY +=
+            stHeight +
+            _horizontalSiblingSpacing(
+              children[i],
+              children[i + 1],
+              childrenByParentId,
+            );
+      }
     }
   }
 
@@ -446,7 +517,11 @@ class MindMapLayoutEngine {
         nodeSizes: nodeSizes,
       );
       if (i < children.length - 1) {
-        childrenHeight += siblingGap;
+        childrenHeight += _horizontalSiblingSpacing(
+          children[i],
+          children[i + 1],
+          childrenByParentId,
+        );
       }
     }
 
@@ -482,7 +557,11 @@ class MindMapLayoutEngine {
     for (int i = 0; i < children.length; i++) {
       totalWidth += subtreeWidths[children[i].id]!;
       if (i < children.length - 1) {
-        totalWidth += verticalSiblingGap;
+        totalWidth += _verticalSiblingSpacing(
+          children[i],
+          children[i + 1],
+          childrenByParentId,
+        );
       }
     }
 
@@ -515,9 +594,9 @@ class MindMapLayoutEngine {
       final branchColor = _nodeColorForDepth(depth, isDark);
       nodeColors[child.id] = branchColor;
 
-      // Create procedural vertical edge from external toggle pill to top of child
-      const pillOffset = 28.0;
-      final strokeWidth = depth == 1 ? 2.0 : 1.7;
+      // Create procedural vertical edge exiting cleanly from the bottom pill rim
+      const pillOffset = 42.0;
+      final strokeWidth = depth == 1 ? 2.5 : (depth == 2 ? 2.1 : 1.8);
       final startPoint = Offset(
         parentRect.center.dx,
         parentRect.bottom + pillOffset,
@@ -557,7 +636,15 @@ class MindMapLayoutEngine {
         }
       }
 
-      currentX += stWidth + verticalSiblingGap;
+      if (i < children.length - 1) {
+        currentX +=
+            stWidth +
+            _verticalSiblingSpacing(
+              children[i],
+              children[i + 1],
+              childrenByParentId,
+            );
+      }
     }
   }
 
@@ -580,7 +667,11 @@ class MindMapLayoutEngine {
         nodeSizes: nodeSizes,
       );
       if (i < children.length - 1) {
-        childrenWidth += verticalSiblingGap;
+        childrenWidth += _verticalSiblingSpacing(
+          children[i],
+          children[i + 1],
+          childrenByParentId,
+        );
       }
     }
 
@@ -595,7 +686,7 @@ class MindMapLayoutEngine {
   }) {
     final isRoot = node.isRoot;
     final cacheKey =
-        '${node.id}_${node.content}_${isRoot}_${node.style.hasCheckbox}_${node.style.tags.isNotEmpty}_${node.isCollapsed}_${hasChildren}_${childCount}_${baseStyle?.fontSize}_${baseStyle?.fontWeight}';
+        '${node.id}_${node.content}_${isRoot}_${node.style.hasCheckbox}_${node.style.tags.isNotEmpty}_${node.style.revisionEnabled}_${node.isCollapsed}_${hasChildren}_${childCount}_${baseStyle?.fontSize}_${baseStyle?.fontWeight}';
 
     final cached = _nodeSizeCache[cacheKey];
     if (cached != null) {
@@ -692,6 +783,9 @@ class MindMapLayoutEngine {
         targetContentHeight + paddingV + 6.0; // border & safety buffer
     if (node.style.tags.isNotEmpty) {
       measuredHeight += 24.0;
+    }
+    if (node.style.revisionEnabled) {
+      measuredHeight += 4.0; // bottom progress bar cushion
     }
     measuredHeight = math.max(minNodeHeight, measuredHeight);
 

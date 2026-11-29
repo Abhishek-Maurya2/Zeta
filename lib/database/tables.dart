@@ -13,11 +13,32 @@ class TasksTable extends Table {
   TextColumn get dueDate => text().nullable()();
   BoolColumn get hasTime => boolean().withDefault(const Constant(false))();
   TextColumn get dueTime => text().nullable()();
+  TextColumn get categoryId => text().nullable()();
   TextColumn get subtasksJson => text().withDefault(const Constant('[]'))();
   TextColumn get attachmentsJson => text().withDefault(const Constant('[]'))();
   IntColumn get createdAtMs => integer()();
   IntColumn get updatedAtMs => integer()();
   IntColumn get completedAtMs => integer().nullable()();
+  IntColumn get deletedAtMs => integer().nullable()();
+  IntColumn get lastSyncedAtMs => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// SQLite table for user-defined task categories.
+class TaskCategoriesTable extends Table {
+  @override
+  String get tableName => 'task_categories';
+
+  TextColumn get id => text()();
+  TextColumn get userId => text().nullable()();
+  TextColumn get name => text()();
+  IntColumn get colorValue => integer()();
+  TextColumn get iconKey => text().nullable()();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  IntColumn get createdAtMs => integer()();
+  IntColumn get updatedAtMs => integer()();
   IntColumn get deletedAtMs => integer().nullable()();
   IntColumn get lastSyncedAtMs => integer().nullable()();
 

@@ -64,6 +64,8 @@ class _UpNextSectionState extends State<UpNextSection> {
       isBin: false,
       onToggleComplete: () => provider.toggleTask(task.id),
       onEdit: () => TaskEditPane.show(context, task: task),
+      categories: provider.categories,
+      onCategorySelected: (catId) => provider.setTaskCategory(task.id, catId),
       onDelete: () => provider.deleteTask(task.id),
     );
   }
@@ -220,9 +222,11 @@ class _UpNextSectionState extends State<UpNextSection> {
                 selector: (_, p) => p.isTaskExpanded(task.id),
                 builder: (context, isExpanded, _) {
                   final tp = context.read<TaskProvider>();
+                  final category = tp.categoryFor(task);
                   return TaskCardItem(
                     key: ValueKey(task.id),
                     task: task,
+                    category: category,
                     isExpanded: isExpanded,
                     onToggle: () => tp.toggleTask(task.id),
                     onToggleExpand: () => tp.toggleTaskExpanded(task.id),

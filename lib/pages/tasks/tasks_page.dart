@@ -10,6 +10,7 @@ import '../../providers/task_provider.dart';
 import '../../theme/breakpoints.dart';
 import '../../utils/haptics.dart';
 import '../../navigation/app_scaffold.dart';
+import '../settings/components/settings_section_heading.dart';
 import 'components/tasks_dismissible_list.dart';
 import 'components/tasks_empty_view.dart';
 import 'components/tasks_filter_bar.dart';
@@ -47,6 +48,9 @@ class _TasksPageState extends State<TasksPage> {
       onSelect: () => provider.toggleTaskSelection(task.id),
       onToggleComplete: () => provider.toggleTask(task.id),
       onEdit: () => TaskEditPane.show(context, task: task),
+      categories: provider.categories,
+      onCategorySelected: (categoryId) =>
+          provider.setTaskCategory(task.id, categoryId),
       onDelete: () => provider.deleteTask(task.id),
     );
   }
@@ -169,6 +173,9 @@ class _TasksPageState extends State<TasksPage> {
     final pendingWithDueDate = pending
         .where((t) => t.dueDate != null && t.dueDate!.trim().isNotEmpty)
         .toList();
+    final pendingWithoutDue = pending
+        .where((t) => t.dueDate == null || t.dueDate!.trim().isEmpty)
+        .toList();
     final completed = taskProvider.completedTasks;
     final filter = taskProvider.filter;
     final isSearching = taskProvider.searchQuery.isNotEmpty;
@@ -241,7 +248,6 @@ class _TasksPageState extends State<TasksPage> {
                             TasksFilterBar(
                               filter: filter,
                               totalCount: totalCount,
-                              pendingCount: pendingWithDueDate.length,
                               sortBy: taskProvider.sortBy,
                               onFilterChanged: (newFilter) =>
                                   taskProvider.setFilter(newFilter),
@@ -257,30 +263,66 @@ class _TasksPageState extends State<TasksPage> {
                       ),
 
                       // 2. Task List Section
-                      if (filter == TaskFilter.pending) ...[
-                        if (pendingWithDueDate.isEmpty)
-                          SliverToBoxAdapter(
-                            child: TasksEmptyView(
-                              filter: filter,
-                              isSearching: isSearching,
-                              searchQuery: taskProvider.searchQuery,
-                              onClearSearch: () =>
-                                  taskProvider.clearSearchQuery(),
+                      if (pending.isEmpty && completed.isEmpty)
+                        SliverToBoxAdapter(
+                          child: TasksEmptyView(
+                            filter: TaskFilter.all,
+                            isSearching: isSearching,
+                            searchQuery: taskProvider.searchQuery,
+                            onClearSearch: () =>
+                                taskProvider.clearSearchQuery(),
+                            isCategoryFiltered:
+                                taskProvider.isCategoryFiltered,
+                            selectedCategoryLabel:
+                                taskProvider.selectedCategoryLabel,
+                            onClearCategoryFilter: () =>
+                                taskProvider.clearCategoryFilter(),
+                          ),
+                        )
+                      else ...[
+                        if (pendingWithDueDate.isNotEmpty) ...[
+                          const SliverToBoxAdapter(
+                            child: Padding(
+                              padding: EdgeInsets.only(bottom: 12),
+                              child: SettingsSectionHeading('Scheduled'),
                             ),
-                          )
-                        else
+                          ),
                           SliverToBoxAdapter(
                             child: TasksDismissibleList(
-                              key: const ValueKey('pending_tasks_list'),
+                              key: const ValueKey('all_due_tasks_list'),
                               tasks: pendingWithDueDate,
                               provider: taskProvider,
                               onContextMenu: _showContextMenu,
                             ),
                           ),
+                        ],
+                        if (pendingWithoutDue.isNotEmpty) ...[
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                top: pendingWithDueDate.isNotEmpty ? 24 : 0,
+                                bottom: 12,
+                              ),
+                              child: const SettingsSectionHeading(
+                                'Unscheduled',
+                              ),
+                            ),
+                          ),
+                          SliverToBoxAdapter(
+                            child: TasksDismissibleList(
+                              key: const ValueKey('all_no_due_tasks_list'),
+                              tasks: pendingWithoutDue,
+                              provider: taskProvider,
+                              onContextMenu: _showContextMenu,
+                            ),
+                          ),
+                        ],
                         if (completed.isNotEmpty)
                           SliverToBoxAdapter(
                             child: Padding(
-                              padding: const EdgeInsets.only(top: 24),
+                              padding: EdgeInsets.only(
+                                top: pending.isNotEmpty ? 24 : 0,
+                              ),
                               child: _buildCompletedAccordion(
                                 context,
                                 completed,
@@ -289,40 +331,6 @@ class _TasksPageState extends State<TasksPage> {
                               ),
                             ),
                           ),
-                      ] else ...[
-                        if (pending.isEmpty && completed.isEmpty)
-                          SliverToBoxAdapter(
-                            child: TasksEmptyView(
-                              filter: filter,
-                              isSearching: isSearching,
-                              searchQuery: taskProvider.searchQuery,
-                              onClearSearch: () =>
-                                  taskProvider.clearSearchQuery(),
-                            ),
-                          )
-                        else ...[
-                          if (pending.isNotEmpty)
-                            SliverToBoxAdapter(
-                              child: TasksDismissibleList(
-                                key: const ValueKey('all_tasks_list'),
-                                tasks: pending,
-                                provider: taskProvider,
-                                onContextMenu: _showContextMenu,
-                              ),
-                            ),
-                          if (completed.isNotEmpty)
-                            SliverToBoxAdapter(
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 24),
-                                child: _buildCompletedAccordion(
-                                  context,
-                                  completed,
-                                  taskProvider,
-                                  colorScheme,
-                                ),
-                              ),
-                            ),
-                        ],
                       ],
 
                       // Bottom spacing for FAB and bottom navigation
@@ -346,7 +354,10 @@ class _TasksPageState extends State<TasksPage> {
           controller: _fabController,
           appear: true,
           scaleAlignment: AlignmentDirectional.bottomEnd,
-          onPressed: () => TaskEditPane.show(context),
+          onPressed: () => TaskEditPane.show(
+            context,
+            initialCategoryId: taskProvider.selectedCategory?.id,
+          ),
           icon: const Icon(Icons.add_rounded),
           label: 'Add Task',
           size: M3EExtendedFabSize.medium,

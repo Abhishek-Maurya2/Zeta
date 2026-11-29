@@ -5,16 +5,19 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:http/http.dart' as http;
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../models/task.dart';
+import '../models/task_category.dart';
 import '../models/attachment.dart';
 import '../providers/task_provider.dart';
 import '../services/cross_device_service.dart';
 import '../utils/task_date_formatter.dart';
 import '../utils/haptics.dart';
 import '../theme/breakpoints.dart';
+import 'category_picker_dialog.dart';
 import 'glass_sheet.dart';
 import 'tonal_surface.dart';
 import 'zeta_timepicker.dart';
@@ -29,6 +32,7 @@ class TaskEditPane {
     String? initialDueDate,
     String? initialDueTime,
     bool? initialHasTime,
+    String? initialCategoryId,
     List<Subtask>? initialSubtasks,
     List<AttachmentItem>? initialAttachments,
   }) {
@@ -87,6 +91,7 @@ class TaskEditPane {
                         initialDueDate: initialDueDate,
                         initialDueTime: initialDueTime,
                         initialHasTime: initialHasTime,
+                        initialCategoryId: initialCategoryId,
                         initialSubtasks: initialSubtasks,
                         initialAttachments: initialAttachments,
                         onClose: () => Navigator.of(ctx).pop(),
@@ -107,6 +112,7 @@ class TaskEditPane {
         initialDueDate: initialDueDate,
         initialDueTime: initialDueTime,
         initialHasTime: initialHasTime,
+        initialCategoryId: initialCategoryId,
         initialSubtasks: initialSubtasks,
       );
       return Future.value();
@@ -121,6 +127,7 @@ class TaskEditFormContent extends StatefulWidget {
   final String? initialDueDate;
   final String? initialDueTime;
   final bool? initialHasTime;
+  final String? initialCategoryId;
   final List<Subtask>? initialSubtasks;
   final List<AttachmentItem>? initialAttachments;
   final VoidCallback? onClose;
@@ -133,6 +140,7 @@ class TaskEditFormContent extends StatefulWidget {
     this.initialDueDate,
     this.initialDueTime,
     this.initialHasTime,
+    this.initialCategoryId,
     this.initialSubtasks,
     this.initialAttachments,
     this.onClose,
@@ -159,6 +167,7 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
   String? _dueDate;
   bool _hasTime = false;
   String? _dueTime;
+  String? _categoryId;
   late List<Subtask> _subtasks;
   late List<AttachmentItem> _attachments;
   String? _errorMessage;
@@ -196,6 +205,7 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
     if (_hasTime && (_dueTime == null || _dueTime!.isEmpty)) {
       _dueTime = '09:00 AM';
     }
+    _categoryId = widget.task?.categoryId ?? widget.initialCategoryId;
     _subtasks = widget.initialSubtasks != null
         ? widget.initialSubtasks!.map((s) => s.copyWith()).toList()
         : widget.task?.subtasks.map((s) => s.copyWith()).toList() ?? [];
@@ -228,6 +238,7 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
           dueDate: _dueDate,
           dueTime: _dueTime,
           hasTime: _hasTime,
+          categoryId: _categoryId,
           subtasks: _subtasks.map((s) => s.title).toList(),
           editingTaskId: widget.task?.id,
           isCreating: widget.task == null,
@@ -555,6 +566,37 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
     }
   }
 
+  Future<void> _pickCategory(
+    BuildContext anchorContext, {
+    bool alignTrailing = false,
+  }) async {
+    ZetaHaptics.light();
+    final taskProvider = context.read<TaskProvider>();
+    final box = anchorContext.findRenderObject() as RenderBox?;
+    Rect anchor = Rect.zero;
+    if (box != null) {
+      if (alignTrailing) {
+        final dx = (box.size.width - 65).clamp(0.0, box.size.width);
+        anchor = box.localToGlobal(Offset(dx, 0)) & Size(65, box.size.height);
+      } else {
+        anchor = box.localToGlobal(Offset.zero) & box.size;
+      }
+    }
+    await showCategoryAssignmentMenu(
+      context: anchorContext,
+      anchor: anchor,
+      taskProvider: taskProvider,
+      currentCategoryId: _categoryId,
+      onSelected: (selectedId) {
+        if (!mounted) return;
+        setState(() {
+          _categoryId = selectedId;
+          _syncDraft();
+        });
+      },
+    );
+  }
+
   void _handleSave() {
     ZetaHaptics.medium();
     if (_editingSubtaskId != null) {
@@ -585,6 +627,8 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
         dueDate: _dueDate,
         hasTime: _hasTime,
         dueTime: _hasTime ? _dueTime : null,
+        categoryId: _categoryId,
+        updateCategoryId: true,
         subtasks: _subtasks,
         attachments: _attachments,
       );
@@ -595,6 +639,7 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
         dueDate: _dueDate,
         hasTime: _hasTime,
         dueTime: _hasTime ? _dueTime : null,
+        categoryId: _categoryId,
         subtasks: _subtasks,
         attachments: _attachments,
       );
@@ -1126,74 +1171,90 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
                         // ─── 3. Actions Button Group (Below Description) ───
                         Align(
                           alignment: Alignment.centerLeft,
-                          child: SizedBox(
-                            child: M3EButtonGroup(
-                              type: M3EButtonGroupType.standard,
-                              shape: M3EButtonShape.round,
-                              size: M3EButtonSize.md,
-                              spacing: 6,
-                              expandedRatio: 0.2,
-                              neighborSquish: true,
-                              selectedIndex: null,
-                              onSelectedIndexChanged: (int? index) {
-                                if (index == null) return;
-                                ZetaHaptics.medium();
-                                switch (index) {
-                                  case 0:
-                                    _handleDescriptionAction();
-                                  case 1:
-                                    _handleSubtaskAction();
-                                  case 2:
-                                    _pickDate();
-                                  case 3:
-                                    _pickTime();
-                                  case 4:
-                                    _handleAttachmentAction();
-                                }
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Builder(
+                              builder: (groupContext) {
+                                return M3EButtonGroup(
+                                  type: M3EButtonGroupType.standard,
+                                  shape: M3EButtonShape.round,
+                                  size: M3EButtonSize.md,
+                                  spacing: 6,
+                                  expandedRatio: 0.2,
+                                  neighborSquish: true,
+                                  selectedIndex: null,
+                                  onSelectedIndexChanged: (int? index) {
+                                    if (index == null) return;
+                                    ZetaHaptics.medium();
+                                    switch (index) {
+                                      case 0:
+                                        _handleDescriptionAction();
+                                      case 1:
+                                        _handleSubtaskAction();
+                                      case 2:
+                                        _pickDate();
+                                      case 3:
+                                        _pickTime();
+                                      case 4:
+                                        _pickCategory(
+                                          groupContext,
+                                          alignTrailing: true,
+                                        );
+                                      case 5:
+                                        _handleAttachmentAction();
+                                    }
+                                  },
+                                  actions: [
+                                    for (final action in [
+                                      (
+                                        icon: Icons.notes_rounded,
+                                        tooltip: 'Add notes',
+                                        isActive: _showDescription,
+                                      ),
+                                      (
+                                        icon: Icons.checklist_rounded,
+                                        tooltip: null,
+                                        isActive: _showSubtasks,
+                                      ),
+                                      (
+                                        icon: Icons.calendar_month_rounded,
+                                        tooltip: null,
+                                        isActive: _dueDate != null,
+                                      ),
+                                      (
+                                        icon: Icons.schedule_rounded,
+                                        tooltip: null,
+                                        isActive: _hasTime,
+                                      ),
+                                      (
+                                        icon: Symbols.label_rounded,
+                                        tooltip: 'Category',
+                                        isActive: _categoryId != null,
+                                      ),
+                                      (
+                                        icon: Icons.attach_file_rounded,
+                                        tooltip: null,
+                                        isActive: _showAttachments,
+                                      ),
+                                    ])
+                                      M3EButtonGroupAction(
+                                        minWidth: 65,
+                                        icon: Icon(action.icon, size: 22),
+                                        tooltip: action.tooltip,
+                                        decoration: M3EButtonDecoration.styleFrom(
+                                          backgroundColor: action.isActive
+                                              ? colorScheme.tertiary
+                                              : colorScheme
+                                                    .surfaceContainerLowest
+                                                    .withValues(alpha: 0.5),
+                                          foregroundColor: action.isActive
+                                              ? colorScheme.tertiaryContainer
+                                              : colorScheme.onTertiaryContainer,
+                                        ),
+                                      ),
+                                  ],
+                                );
                               },
-                              actions: [
-                                for (final action in [
-                                  (
-                                    icon: Icons.notes_rounded,
-                                    tooltip: 'Add notes',
-                                    isActive: _showDescription,
-                                  ),
-                                  (
-                                    icon: Icons.checklist_rounded,
-                                    tooltip: null,
-                                    isActive: _showSubtasks,
-                                  ),
-                                  (
-                                    icon: Icons.calendar_month_rounded,
-                                    tooltip: null,
-                                    isActive: _dueDate != null,
-                                  ),
-                                  (
-                                    icon: Icons.schedule_rounded,
-                                    tooltip: null,
-                                    isActive: _hasTime,
-                                  ),
-                                  (
-                                    icon: Icons.attach_file_rounded,
-                                    tooltip: null,
-                                    isActive: _showAttachments,
-                                  ),
-                                ])
-                                  M3EButtonGroupAction(
-                                    minWidth: 65,
-                                    icon: Icon(action.icon, size: 22),
-                                    tooltip: action.tooltip,
-                                    decoration: M3EButtonDecoration.styleFrom(
-                                      backgroundColor: action.isActive
-                                          ? colorScheme.tertiary
-                                          : colorScheme.surfaceContainerLowest
-                                                .withValues(alpha: 0.5),
-                                      foregroundColor: action.isActive
-                                          ? colorScheme.tertiaryContainer
-                                          : colorScheme.onTertiaryContainer,
-                                    ),
-                                  ),
-                              ],
                             ),
                           ),
                         ),
@@ -1442,6 +1503,71 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
                             ],
                           ),
                         ],
+
+                        // ─── 5b. Category Section ─────────────────────────────
+                        Builder(
+                          builder: (context) {
+                            final selectedCategory =
+                                context.select<TaskProvider, TaskCategory?>(
+                                  (p) => p.getCategoryById(_categoryId),
+                                );
+                            if (selectedCategory == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: 20),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Symbols.label_rounded,
+                                      size: 20,
+                                      color: colorScheme.tertiary,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Text(
+                                      'Category',
+                                      style: context.textTheme.displayMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 15,
+                                            color: colorScheme.tertiary,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                Builder(
+                                  builder: (chipContext) {
+                                    return _buildGlassChip(
+                                      isCompact: isCompact,
+                                      colorScheme: colorScheme,
+                                      selected: true,
+                                      child: M3EChip(
+                                        type: M3EChipType.filter,
+                                        label: selectedCategory.name,
+                                        leading: Icon(
+                                          selectedCategory.icon,
+                                          size: 16,
+                                          fill: 1,
+                                          color: selectedCategory.color,
+                                        ),
+                                        selected: true,
+                                        onPressed: () =>
+                                            _pickCategory(chipContext),
+                                        onDeleted: () => setState(() {
+                                          _categoryId = null;
+                                          _syncDraft();
+                                        }),
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ],
+                            );
+                          },
+                        ),
 
                         // ─── 6. Subtasks Section (Visible when requested or not empty) ───
                         if (_showSubtasks) ...[

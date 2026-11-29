@@ -784,6 +784,8 @@ class _AppScaffoldState extends State<AppScaffold>
                                                       .editingInitialDueTime,
                                                   initialHasTime: taskProvider
                                                       .editingInitialHasTime,
+                                                  initialCategoryId: taskProvider
+                                                      .editingInitialCategoryId,
                                                   initialSubtasks: taskProvider
                                                       .editingInitialSubtasks,
                                                   onClose: taskProvider
@@ -900,6 +902,8 @@ class _AppScaffoldState extends State<AppScaffold>
                                                           .editingInitialDueTime,
                                                       initialHasTime: taskProvider
                                                           .editingInitialHasTime,
+                                                      initialCategoryId: taskProvider
+                                                          .editingInitialCategoryId,
                                                       initialSubtasks: taskProvider
                                                           .editingInitialSubtasks,
                                                       onClose: taskProvider

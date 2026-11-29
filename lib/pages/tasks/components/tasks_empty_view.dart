@@ -1,4 +1,5 @@
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import '../../../providers/task_provider.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -10,6 +11,9 @@ class TasksEmptyView extends StatelessWidget {
   final bool isSearching;
   final String searchQuery;
   final VoidCallback onClearSearch;
+  final bool isCategoryFiltered;
+  final String? selectedCategoryLabel;
+  final VoidCallback? onClearCategoryFilter;
 
   const TasksEmptyView({
     super.key,
@@ -17,10 +21,29 @@ class TasksEmptyView extends StatelessWidget {
     required this.isSearching,
     required this.searchQuery,
     required this.onClearSearch,
+    this.isCategoryFiltered = false,
+    this.selectedCategoryLabel,
+    this.onClearCategoryFilter,
   });
 
   @override
   Widget build(BuildContext context) {
+    if (isCategoryFiltered && !isSearching) {
+      final label = selectedCategoryLabel ?? 'this category';
+      return ZetaEmptyState.tasks(
+        shapeKind: M3EShapeKind.cookie6Sided,
+        icon: Symbols.label_rounded,
+        title: filter == TaskFilter.pending
+            ? 'No pending tasks in $label'
+            : 'No tasks in $label',
+        subtitle:
+            'Assign tasks to $label or clear the category filter to see all tasks.',
+        actionLabel: 'Clear category filter',
+        actionIcon: Symbols.filter_alt_off_rounded,
+        onAction: onClearCategoryFilter,
+      );
+    }
+
     if (filter == TaskFilter.completed) {
       if (isSearching) {
         return ZetaEmptyState.search(

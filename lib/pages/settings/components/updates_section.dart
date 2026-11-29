@@ -427,23 +427,29 @@ class _UpdateSectionHeader extends StatelessWidget {
       builder: (context, constraints) {
         final isCompactLayout = constraints.maxWidth < 380;
         final outerPadding = isCompactLayout ? 18.0 : 22.0;
+        final dockHorizontalPadding = isCompactLayout ? 16.0 : 20.0;
+        final animDuration =
+            reduceMotion ? Duration.zero : M3MotionDuration.medium1;
+        const outerRadius = Radius.circular(28);
+        const innerRadius = Radius.circular(6);
 
-        return AnimatedContainer(
-          duration: reduceMotion ? Duration.zero : M3MotionDuration.medium1,
-          curve: M3MotionEasing.emphasized,
-          padding: EdgeInsets.all(outerPadding),
-          decoration: ShapeDecoration(
-            color: colorScheme.surfaceContainerLowest,
-            shape: RoundedRectangleBorder(
-              borderRadius: M3EShapes.radiusExtraLarge,
-              side: borderSide,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _UpdateIdentityRow(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // ── Top Segment: Expressive Identity & Live Status ─────────
+            M3ECard(
+              variant: M3ECardVariant.filled,
+              color: colorScheme.surfaceContainerLowest,
+              border: borderSide,
+              borderRadius: const BorderRadius.vertical(
+                top: outerRadius,
+                bottom: innerRadius,
+              ),
+              padding: EdgeInsets.all(outerPadding),
+              animationDuration: animDuration,
+              animationCurve: M3MotionEasing.emphasized,
+              child: _UpdateIdentityRow(
                 isCompactLayout: isCompactLayout,
                 reduceMotion: reduceMotion,
                 presentation: presentation,
@@ -453,15 +459,21 @@ class _UpdateSectionHeader extends StatelessWidget {
                 textTheme: textTheme,
                 colorScheme: colorScheme,
               ),
-              const SizedBox(height: 18),
-              _UpdateActionDock(
-                updateProvider: updateProvider,
-                reduceMotion: reduceMotion,
-                onCheckForUpdates: onCheckForUpdates,
-                onRedownloadAndInstall: onRedownloadAndInstall,
-              ),
-            ],
-          ),
+            ),
+
+            const SizedBox(height: 3),
+
+            // ── Bottom Segment: Connected Action & Progress Dock ─────────
+            _UpdateActionDock(
+              updateProvider: updateProvider,
+              reduceMotion: reduceMotion,
+              horizontalPadding: dockHorizontalPadding,
+              outerRadius: outerRadius,
+              innerRadius: innerRadius,
+              onCheckForUpdates: onCheckForUpdates,
+              onRedownloadAndInstall: onRedownloadAndInstall,
+            ),
+          ],
         );
       },
     );
@@ -539,30 +551,44 @@ class _UpdateBrandEmblem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final successColors = context.theme.successColors;
+    final showAttentionDot =
+        status == UpdateStatus.updateAvailable ||
+        status == UpdateStatus.downloaded;
+    final badgeColor = status == UpdateStatus.downloaded
+        ? successColors.success
+        : colorScheme.tertiary;
+
     return ExcludeSemantics(
-      child: SizedBox(
-        width: 92,
-        height: 92,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            AnimatedSwitcher(
-              duration: reduceMotion ? Duration.zero : M3MotionDuration.medium2,
-              switchInCurve: M3MotionEasing.emphasizedDecelerate,
-              switchOutCurve: M3MotionEasing.emphasizedAccelerate,
-              child: M3EShapeContainer(
-                key: ValueKey<String>('${status.name}_${shapeKind.name}'),
-                kind: shapeKind,
-                width: 92,
-                height: 92,
-                color: containerColor,
+      child: M3EBadge(
+        showDot: showAttentionDot,
+        backgroundColor: badgeColor,
+        offset: const Offset(6, 6),
+        child: SizedBox(
+          width: 92,
+          height: 92,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              AnimatedSwitcher(
+                duration: reduceMotion ? Duration.zero : M3MotionDuration.medium2,
+                switchInCurve: M3MotionEasing.emphasizedDecelerate,
+                switchOutCurve: M3MotionEasing.emphasizedAccelerate,
+                child: M3EShapeContainer(
+                  key: ValueKey<String>('${status.name}_${shapeKind.name}'),
+                  kind: shapeKind,
+                  width: 92,
+                  height: 92,
+                  color: containerColor,
+                ),
               ),
-            ),
-            const ZetaLogo(
-              size: 58,
-              borderRadius: M3EShapes.radiusLarge,
-            ),
-          ],
+              const ZetaLogo(
+                size: 58,
+                borderRadius: M3EShapes.radiusLarge,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -648,12 +674,18 @@ class _UpdateIdentityDetails extends StatelessWidget {
 class _UpdateActionDock extends StatelessWidget {
   final UpdateProvider updateProvider;
   final bool reduceMotion;
+  final double horizontalPadding;
+  final Radius outerRadius;
+  final Radius innerRadius;
   final VoidCallback onCheckForUpdates;
   final VoidCallback onRedownloadAndInstall;
 
   const _UpdateActionDock({
     required this.updateProvider,
     required this.reduceMotion,
+    required this.horizontalPadding,
+    required this.outerRadius,
+    required this.innerRadius,
     required this.onCheckForUpdates,
     required this.onRedownloadAndInstall,
   });
@@ -661,23 +693,38 @@ class _UpdateActionDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final successColors = context.theme.successColors;
     final textTheme = context.textTheme;
-    final isError = updateProvider.hasError;
+    final animDuration = reduceMotion ? Duration.zero : M3MotionDuration.short4;
+
+    final Color dockColor;
+    if (updateProvider.hasError) {
+      dockColor = colorScheme.errorContainer;
+    } else if (updateProvider.isDownloaded) {
+      dockColor = successColors.successContainer.withValues(alpha: 0.45);
+    } else if (updateProvider.isUpdateAvailable) {
+      dockColor = colorScheme.tertiaryContainer.withValues(alpha: 0.50);
+    } else {
+      dockColor = colorScheme.surfaceContainerLowest;
+    }
 
     return AnimatedSize(
       duration: reduceMotion ? Duration.zero : M3MotionDuration.medium2,
       curve: M3MotionEasing.emphasized,
       alignment: Alignment.topCenter,
-      child: AnimatedContainer(
-        duration: reduceMotion ? Duration.zero : M3MotionDuration.short4,
-        curve: M3MotionEasing.standard,
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: isError
-              ? colorScheme.errorContainer
-              : colorScheme.surfaceContainerLow,
-          borderRadius: M3EShapes.radiusLargeIncreased,
+      child: M3ECard(
+        variant: M3ECardVariant.filled,
+        color: dockColor,
+        borderRadius: BorderRadius.vertical(
+          top: innerRadius,
+          bottom: outerRadius,
         ),
+        padding: EdgeInsets.symmetric(
+          horizontal: horizontalPadding,
+          vertical: 14,
+        ),
+        animationDuration: animDuration,
+        animationCurve: M3MotionEasing.standard,
         child: AnimatedSwitcher(
           duration: reduceMotion ? Duration.zero : M3MotionDuration.medium1,
           switchInCurve: M3MotionEasing.emphasizedDecelerate,

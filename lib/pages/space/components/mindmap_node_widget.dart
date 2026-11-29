@@ -268,9 +268,11 @@ class _MindMapNodeWidgetState extends State<MindMapNodeWidget> {
               ),
               if (widget.hasChildren && !isDraggingSelf)
                 _buildCollapsePill(context, provider),
+              if (widget.node.style.revisionEnabled && !isDraggingSelf)
+                _buildRevisionPill(context, provider),
               if (isSelected && !isEditing && !isDraggingSelf)
                 Positioned(
-                  top: 4,
+                  top: hitMargin - 44,
                   left: 0,
                   right: 0,
                   child: Center(
@@ -292,6 +294,10 @@ class _MindMapNodeWidgetState extends State<MindMapNodeWidget> {
     const pillWidth = 40.0;
     const pillHeight = 50.0;
     const gap = 6.0;
+    const pillGap = 4.0;
+    const verticalPillLength = 50.0;
+    const verticalPillThickness = 40.0;
+    final hasRevision = widget.node.style.revisionEnabled;
     final isCollapsed = widget.node.isCollapsed;
     final fgColor =
         ThemeData.estimateBrightnessForColor(widget.branchColor) ==
@@ -317,7 +323,10 @@ class _MindMapNodeWidgetState extends State<MindMapNodeWidget> {
     final double left;
     final double top;
     if (widget.isVertical) {
-      left = hitMargin + (widget.bounds.width - pillWidth) / 2;
+      final totalWidth = hasRevision
+          ? verticalPillLength + pillGap + verticalPillLength
+          : verticalPillLength;
+      left = hitMargin + (widget.bounds.width - totalWidth) / 2;
       top = hitMargin + widget.bounds.height + gap;
     } else if (widget.isLeft) {
       left = hitMargin - gap - pillWidth;
@@ -341,14 +350,108 @@ class _MindMapNodeWidgetState extends State<MindMapNodeWidget> {
             provider.toggleNodeCollapsed(widget.node.id);
           },
           child: Container(
-            width: widget.isVertical ? pillHeight : pillWidth,
-            height: widget.isVertical ? pillWidth : pillHeight,
+            width: widget.isVertical ? verticalPillLength : pillWidth,
+            height: widget.isVertical ? verticalPillThickness : pillHeight,
             decoration: BoxDecoration(
               color: widget.branchColor,
               borderRadius: BorderRadius.circular(pillWidth / 2),
             ),
             alignment: Alignment.center,
             child: Icon(chevron, size: 27, fill: 1, color: fgColor),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRevisionPill(BuildContext context, SpaceProvider provider) {
+    const hitMargin = MindMapNodeMetrics.hitMargin;
+    const collapseWidth = 40.0;
+    const revisionWidth = 38.0;
+    const pillHeight = 50.0;
+    const gap = 6.0;
+    const pillGap = 4.0;
+    const verticalPillLength = 50.0;
+    const verticalPillThickness = 40.0;
+
+    final style = widget.node.style;
+    final colorScheme = context.colorScheme;
+    final successColors = context.theme.successColors;
+    final isGoalMet = style.isRevisionGoalMet;
+
+    final Color bgColor = isGoalMet
+        ? successColors.successContainer
+        : (Color.lerp(widget.branchColor, colorScheme.primary, 0.18) ??
+            widget.branchColor);
+    final Color fgColor = isGoalMet
+        ? successColors.onSuccessContainer
+        : (ThemeData.estimateBrightnessForColor(bgColor) == Brightness.dark
+            ? const Color(0xFFF0F2FA)
+            : const Color(0xFF1A1C1E));
+
+    final double left;
+    final double top;
+    if (widget.isVertical) {
+      if (widget.hasChildren) {
+        const totalWidth = verticalPillLength + pillGap + verticalPillLength;
+        final startLeft = hitMargin + (widget.bounds.width - totalWidth) / 2;
+        left = startLeft + verticalPillLength + pillGap;
+      } else {
+        left = hitMargin + (widget.bounds.width - verticalPillLength) / 2;
+      }
+      top = hitMargin + widget.bounds.height + gap;
+    } else if (widget.isLeft) {
+      final offset = widget.hasChildren
+          ? gap + collapseWidth + pillGap + revisionWidth
+          : gap + revisionWidth;
+      left = hitMargin - offset;
+      top = hitMargin + (widget.bounds.height - pillHeight) / 2;
+    } else {
+      final offset = widget.hasChildren
+          ? gap + collapseWidth + pillGap
+          : gap;
+      left = hitMargin + widget.bounds.width + offset;
+      top = hitMargin + (widget.bounds.height - pillHeight) / 2;
+    }
+
+    return Positioned(
+      left: left,
+      top: top,
+      child: M3ETooltip(
+        message: 'Add revision (${style.revisionCount}/${style.revisionTarget})',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            if (style.revisionCount + 1 == style.revisionTarget) {
+              ZetaHaptics.medium();
+            } else {
+              ZetaHaptics.light();
+            }
+            provider.incrementRevisionCount(widget.node.id);
+          },
+          child: AnimatedContainer(
+            duration: M3MotionDuration.short4,
+            curve: M3MotionEasing.emphasizedDecelerate,
+            width: widget.isVertical ? verticalPillLength : revisionWidth,
+            height: widget.isVertical ? verticalPillThickness : pillHeight,
+            decoration: BoxDecoration(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(20),
+              border: isGoalMet
+                  ? Border.all(
+                      color: successColors.success.withValues(alpha: 0.45),
+                      width: 1.2,
+                    )
+                  : null,
+            ),
+            alignment: Alignment.center,
+            child: Icon(
+              Symbols.add_rounded,
+              size: 24,
+              fill: 1,
+              weight: 700,
+              color: fgColor,
+            ),
           ),
         ),
       ),
@@ -411,6 +514,19 @@ class _NodeQuickActionBar extends StatelessWidget {
               onTap: () {
                 ZetaHaptics.light();
                 provider.toggleNodeCheckbox(node.id);
+              },
+            ),
+            _QuickActionIcon(
+              icon: Symbols.replay_rounded,
+              tooltip: node.style.revisionEnabled
+                  ? 'Disable revision mode'
+                  : 'Enable revision mode',
+              color: node.style.revisionEnabled
+                  ? colorScheme.primary
+                  : colorScheme.onTertiaryContainer,
+              onTap: () {
+                ZetaHaptics.light();
+                provider.toggleRevisionMode(node.id);
               },
             ),
             _QuickActionIcon(

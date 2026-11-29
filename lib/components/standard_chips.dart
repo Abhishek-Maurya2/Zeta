@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_symbols_icons/symbols.dart';
 
 import '../models/task.dart';
+import '../models/task_category.dart';
 import '../utils/date_time_utils.dart';
 
 /// Reusable chip displaying a task's due date and time.
@@ -64,6 +65,85 @@ class TaskDueDateChip extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Reusable chip displaying a task's assigned [TaskCategory].
+/// Supports an optional [onTap] (for quick category filtering on task cards).
+class TaskCategoryChip extends StatelessWidget {
+  final TaskCategory category;
+  final bool isCompleted;
+  final VoidCallback? onTap;
+
+  const TaskCategoryChip({
+    super.key,
+    required this.category,
+    this.isCompleted = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final baseColor = category.color;
+    final chipBg = isDark
+        ? Color.lerp(baseColor, colorScheme.surfaceContainerHigh, 0.72)!
+        : Color.lerp(baseColor, Colors.white, 0.84)!;
+    final chipFg = isDark
+        ? Color.lerp(baseColor, Colors.white, 0.70)!
+        : Color.lerp(baseColor, Colors.black, 0.42)!;
+    final effectiveFg = isCompleted ? chipFg.withValues(alpha: 0.65) : chipFg;
+
+    final badge = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: isCompleted ? chipBg.withValues(alpha: 0.6) : chipBg,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            category.icon,
+            size: 15,
+            color: effectiveFg,
+            fill: 1,
+          ),
+          const SizedBox(width: 6),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 120),
+            child: Text(
+              category.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: effectiveFg,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (onTap == null) {
+      return MouseRegion(
+        cursor: SystemMouseCursors.basic,
+        child: badge,
+      );
+    }
+
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: badge,
       ),
     );
   }

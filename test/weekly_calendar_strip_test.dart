@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zeta/database/database_provider.dart';
+import 'package:zeta/pages/home/components/weather_header_telemetry.dart';
 import 'package:zeta/pages/home/components/weekly_calendar_strip.dart';
 import 'package:zeta/providers/navigation_provider.dart';
 import 'package:zeta/providers/task_provider.dart';
 import 'package:zeta/providers/weather_provider.dart';
 import 'package:zeta/services/cross_device_service.dart';
 import 'package:zeta/services/preferences_service.dart';
+import 'package:zeta/services/weather_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -94,22 +96,27 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Verify previous and next chevrons exist
-    expect(find.byTooltip('Previous days'), findsOneWidget);
-    expect(find.byTooltip('Next days'), findsOneWidget);
+    // Verify previous and next chevrons exist and do not overlap the scroll strip
+    final prevChevron = find.bySemanticsLabel('Previous days');
+    final nextChevron = find.bySemanticsLabel('Next days');
+    expect(prevChevron, findsOneWidget);
+    expect(nextChevron, findsOneWidget);
 
-    // Verify the scrollable strip fills space via Expanded in compact mode
-    expect(
-      find.descendant(
-        of: find.byType(WeeklyCalendarStrip),
-        matching: find.byType(CustomScrollView),
-      ),
-      findsOneWidget,
+    final scrollView = find.descendant(
+      of: find.byType(WeeklyCalendarStrip),
+      matching: find.byType(CustomScrollView),
     );
+    expect(scrollView, findsOneWidget);
+
+    final prevRect = tester.getRect(prevChevron);
+    final stripRect = tester.getRect(scrollView);
+    final nextRect = tester.getRect(nextChevron);
+    expect(prevRect.right, lessThanOrEqualTo(stripRect.left));
+    expect(stripRect.right, lessThanOrEqualTo(nextRect.left));
 
     // Verify at least 4 date items are visible in the viewport
     final inkWells = find.descendant(
-      of: find.byType(CustomScrollView),
+      of: scrollView,
       matching: find.byType(InkWell),
     );
     expect(inkWells.evaluate().length, greaterThanOrEqualTo(4));
@@ -121,8 +128,7 @@ void main() {
     expect(chosenDate, isNotNull);
 
     // Tap on 'Next days' chevron button
-    final nextDaysChevron = find.byTooltip('Next days');
-    await tester.tap(nextDaysChevron);
+    await tester.tap(nextChevron);
     await tester.pumpAndSettle();
   });
 
@@ -153,7 +159,7 @@ void main() {
   });
 
   testWidgets(
-      'Wide mode renders chevrons and calendar strip alongside header',
+      'Wide mode renders chevrons and 7 unclipped days without overlap',
       (tester) async {
     const wideSize = Size(1024, 768);
     final now = DateTime.now();
@@ -169,16 +175,148 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // In wide mode, both chevrons exist
-    expect(find.byTooltip('Previous days'), findsOneWidget);
-    expect(find.byTooltip('Next days'), findsOneWidget);
+    // In wide mode, both chevrons exist and do not overlap the scroll strip
+    final prevChevron = find.bySemanticsLabel('Previous days');
+    final nextChevron = find.bySemanticsLabel('Next days');
+    expect(prevChevron, findsOneWidget);
+    expect(nextChevron, findsOneWidget);
 
-    // Days are displayed in CustomScrollView
+    final scrollView = find.descendant(
+      of: find.byType(WeeklyCalendarStrip),
+      matching: find.byType(CustomScrollView),
+    );
+    final prevRect = tester.getRect(prevChevron);
+    final stripRect = tester.getRect(scrollView);
+    final nextRect = tester.getRect(nextChevron);
+    expect(prevRect.right, lessThanOrEqualTo(stripRect.left));
+    expect(stripRect.right, lessThanOrEqualTo(nextRect.left));
+
+    // Days are displayed in CustomScrollView cleanly inside strip bounds
     final inkWells = find.descendant(
-      of: find.byType(CustomScrollView),
+      of: scrollView,
       matching: find.byType(InkWell),
     );
-    expect(inkWells.evaluate().length, greaterThanOrEqualTo(7));
+    final visiblePillRects = <Rect>[];
+    for (var i = 0; i < inkWells.evaluate().length; i++) {
+      final pillRect = tester.getRect(inkWells.at(i));
+      if (pillRect.center.dx >= stripRect.left &&
+          pillRect.center.dx <= stripRect.right) {
+        visiblePillRects.add(pillRect);
+      }
+    }
+    expect(visiblePillRects.length, equals(7));
+    for (final pillRect in visiblePillRects) {
+      expect(pillRect.left, greaterThanOrEqualTo(stripRect.left - 0.5));
+      expect(pillRect.right, lessThanOrEqualTo(stripRect.right + 0.5));
+    }
   });
+
+  testWidgets(
+      'Weather telemetry flyout renders directly below trigger and stays within screen bounds',
+      (tester) async {
+    final weatherNotifier = _FakeWeatherProvider();
+    addTearDown(weatherNotifier.dispose);
+
+    for (final screenSize in const [Size(360, 720), Size(1024, 768)]) {
+      tester.view.physicalSize = screenSize;
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<TaskProvider>.value(value: taskProvider),
+            ChangeNotifierProvider<WeatherProvider>.value(
+              value: weatherNotifier,
+            ),
+            ChangeNotifierProvider<NavigationProvider>.value(
+              value: navigationProvider,
+            ),
+          ],
+          child: MaterialApp(
+            key: ValueKey(screenSize),
+            home: Scaffold(
+              body: Padding(
+                padding: EdgeInsets.only(
+                  left: screenSize.width > 600 ? 96 : 16,
+                  top: 72,
+                  right: 16,
+                ),
+                child: const Align(
+                  alignment: Alignment.topLeft,
+                  child: WeatherHeaderTelemetry(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final triggerRect = tester.getRect(find.byType(WeatherHeaderTelemetry));
+      await tester.longPress(find.text('19°C'));
+      await tester.pumpAndSettle();
+
+      final flyoutText = find.text('Refresh Weather');
+      expect(flyoutText, findsOneWidget);
+
+      final flyoutCard = find.ancestor(
+        of: flyoutText,
+        matching: find.byType(Card),
+      ).first;
+      final cardRect = tester.getRect(flyoutCard);
+
+      // Directly below the weather chip (8px gap)
+      expect(cardRect.top, closeTo(triggerRect.bottom + 8.0, 2.0));
+      // Never overflows screen left, right, or bottom edges
+      expect(cardRect.left, greaterThanOrEqualTo(11.5));
+      expect(cardRect.right, lessThanOrEqualTo(screenSize.width - 11.5));
+      expect(cardRect.bottom, lessThanOrEqualTo(screenSize.height - 11.5));
+    }
+  });
+}
+
+class _FakeWeatherProvider extends ChangeNotifier implements WeatherProvider {
+  @override
+  bool get weatherEnabled => true;
+
+  @override
+  bool get showWeatherInHeader => true;
+
+  @override
+  bool get isWeatherLoading => false;
+
+  @override
+  String get cityName => 'Bengaluru';
+
+  @override
+  WeatherData? get weatherData => WeatherData(
+        temperature: 19,
+        weatherCode: 0,
+        condition: 'Clear Sky',
+        humidity: 55,
+        windSpeed: 12,
+        cityName: 'Bengaluru',
+        fetchedAt: DateTime(2026, 11, 29, 20),
+        isDay: false,
+        hourlyForecast: [
+          HourlyForecast(
+            time: DateTime(2026, 11, 29, 20),
+            temperature: 19,
+            weatherCode: 0,
+            isDay: false,
+          ),
+          HourlyForecast(
+            time: DateTime(2026, 11, 29, 21),
+            temperature: 18,
+            weatherCode: 1,
+            isDay: false,
+          ),
+        ],
+      );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

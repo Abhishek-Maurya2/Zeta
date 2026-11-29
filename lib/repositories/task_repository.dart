@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import '../models/task.dart';
+import '../models/task_category.dart';
 import '../database/daos/task_dao.dart';
+import '../database/daos/task_category_dao.dart';
 import '../database/database_provider.dart';
 import '../database/account_scope.dart';
 import '../services/supabase_sync_service.dart';
@@ -9,14 +11,36 @@ import '../services/supabase_sync_service.dart';
 /// Repository that coordinates local SQLite task storage with remote Supabase synchronization.
 class TaskRepository {
   final TaskDao _taskDao;
+  final TaskCategoryDao _categoryDao;
   final SupabaseSyncService _syncService;
 
-  TaskRepository({TaskDao? taskDao, SupabaseSyncService? syncService})
-    : _taskDao = taskDao ?? DatabaseProvider.instance.taskDao,
-      _syncService = syncService ?? SupabaseSyncService() {
+  TaskRepository({
+    TaskDao? taskDao,
+    TaskCategoryDao? categoryDao,
+    SupabaseSyncService? syncService,
+  }) : _taskDao = taskDao ?? DatabaseProvider.instance.taskDao,
+       _categoryDao = categoryDao ?? DatabaseProvider.instance.taskCategoryDao,
+       _syncService = syncService ?? SupabaseSyncService() {
     _syncService.onTaskSynced = _markTaskSynced;
     _syncService.getTaskForSync = _taskDao.getTask;
+    _syncService.onCategorySynced = _markCategorySynced;
+    _syncService.getCategoryForSync = _categoryDao.getCategory;
     _syncService.onNetworkReconnect = processPendingSync;
+  }
+
+  Future<void> _markCategorySynced(
+    TaskCategory category,
+    DateTime syncedAt,
+  ) async {
+    final marker = category.updatedAt.isAfter(syncedAt)
+        ? category.updatedAt
+        : syncedAt;
+    final marked = await _categoryDao.markCategorySynced(
+      category.id,
+      marker,
+      expectedUpdatedAt: category.updatedAt,
+    );
+    if (marked) category.lastSyncedAt = marker;
   }
 
   Future<void> _markTaskSynced(Task task, DateTime syncedAt) async {
@@ -30,6 +54,7 @@ class TaskRepository {
   }
 
   TaskDao get taskDao => _taskDao;
+  TaskCategoryDao get categoryDao => _categoryDao;
   SupabaseSyncService get syncService => _syncService;
 
   bool get isSyncing => _syncService.isSyncing;
@@ -216,6 +241,67 @@ class TaskRepository {
     if (count > 0) unawaited(_syncService.processPendingQueue());
     return count;
   }
+
+  // ─── Category Storage & Sync ──────────────────────────────────────────────
+  Future<List<TaskCategory>> getActiveCategories() =>
+      _categoryDao.getActiveCategories();
+
+  Future<void> saveCategory(
+    TaskCategory category, {
+    bool pushToCloud = true,
+  }) async {
+    if (!pushToCloud) {
+      final now = DateTime.now();
+      category.lastSyncedAt = category.updatedAt.isAfter(now)
+          ? category.updatedAt
+          : now;
+      await _categoryDao.upsertCategory(category);
+      return;
+    }
+    await _categoryDao.upsertCategoryAndQueue(category);
+    unawaited(_syncService.processPendingQueue());
+  }
+
+  Future<void> saveCategoriesBatch(
+    List<TaskCategory> categories, {
+    bool pushToCloud = true,
+  }) async {
+    if (categories.isEmpty) return;
+    if (!pushToCloud) {
+      final now = DateTime.now();
+      for (final c in categories) {
+        c.lastSyncedAt = c.updatedAt.isAfter(now) ? c.updatedAt : now;
+      }
+      await _categoryDao.upsertAll(categories);
+      return;
+    }
+    for (final c in categories) {
+      await _categoryDao.upsertCategoryAndQueue(c);
+    }
+    unawaited(_syncService.processPendingQueue());
+  }
+
+  Future<void> deleteCategory(
+    String categoryId, {
+    bool pushToCloud = true,
+  }) async {
+    if (pushToCloud) {
+      await DatabaseProvider.instance.db.transaction(() async {
+        await _taskDao.clearCategoryFromTasks(categoryId);
+        await _syncService.queueCategoryDeletions([categoryId]);
+        await _categoryDao.hardDelete(categoryId);
+      });
+      await _syncService.processPendingQueue();
+    } else {
+      await DatabaseProvider.instance.db.transaction(() async {
+        await _taskDao.clearCategoryFromTasks(categoryId);
+        await _categoryDao.hardDelete(categoryId);
+      });
+    }
+  }
+
+  Future<List<TaskCategory>?> pullRemoteCategories() =>
+      _syncService.pullCategories();
 
   // ─── Cloud Sync Operations ─────────────────────────────────────────────────
   Future<List<Task>?> pullRemoteSnapshot() async {

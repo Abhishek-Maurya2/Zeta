@@ -480,18 +480,22 @@ class SpaceProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleNodeChecked(String id) {
+  void _updateNodeStyle(
+    String id,
+    MindMapNodeStyle Function(MindMapNodeStyle style) updater,
+  ) {
     if (_activeMindMap == null) return;
     final index = _activeMindMap!.nodes.indexWhere((n) => n.id == id);
     if (index == -1) return;
 
+    final current = _activeMindMap!.nodes[index];
+    final nextStyle = updater(current.style);
+    if (nextStyle == current.style) return;
+
     _pushHistory();
 
-    final current = _activeMindMap!.nodes[index];
     final updatedNodes = List<MindMapNode>.from(_activeMindMap!.nodes);
-    updatedNodes[index] = current.copyWith(
-      style: current.style.copyWith(isChecked: !current.style.isChecked),
-    );
+    updatedNodes[index] = current.copyWith(style: nextStyle);
 
     _activeMindMap = _activeMindMap!.copyWith(nodes: updatedNodes);
     _updateActiveInList();
@@ -499,23 +503,49 @@ class SpaceProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void toggleNodeChecked(String id) {
+    _updateNodeStyle(id, (style) => style.copyWith(isChecked: !style.isChecked));
+  }
+
   void toggleNodeCheckbox(String id) {
-    if (_activeMindMap == null) return;
-    final index = _activeMindMap!.nodes.indexWhere((n) => n.id == id);
-    if (index == -1) return;
-
-    _pushHistory();
-
-    final current = _activeMindMap!.nodes[index];
-    final updatedNodes = List<MindMapNode>.from(_activeMindMap!.nodes);
-    updatedNodes[index] = current.copyWith(
-      style: current.style.copyWith(hasCheckbox: !current.style.hasCheckbox),
+    _updateNodeStyle(
+      id,
+      (style) => style.copyWith(hasCheckbox: !style.hasCheckbox),
     );
+  }
 
-    _activeMindMap = _activeMindMap!.copyWith(nodes: updatedNodes);
-    _updateActiveInList();
-    _repository.saveMindMaps(_mindMaps);
-    notifyListeners();
+  void toggleRevisionMode(String id) {
+    _updateNodeStyle(
+      id,
+      (style) => style.copyWith(revisionEnabled: !style.revisionEnabled),
+    );
+  }
+
+  void incrementRevisionCount(String id) {
+    _updateNodeStyle(
+      id,
+      (style) => style.copyWith(
+        revisionEnabled: true,
+        revisionCount: style.revisionCount + 1,
+      ),
+    );
+  }
+
+  void decrementRevisionCount(String id) {
+    _updateNodeStyle(
+      id,
+      (style) => style.revisionCount > 0
+          ? style.copyWith(revisionCount: style.revisionCount - 1)
+          : style,
+    );
+  }
+
+  void setRevisionTarget(String id, int target) {
+    final clamped = target.clamp(1, 99);
+    _updateNodeStyle(
+      id,
+      (style) => style.copyWith(revisionTarget: clamped),
+    );
   }
 
   void beginNodeResize() => _pushHistory();

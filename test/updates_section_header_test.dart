@@ -202,6 +202,21 @@ void main() {
       expect(find.text('Ready'), findsOneWidget);
       expect(find.text('Software updates & release info'), findsOneWidget);
       expect(find.text('Check for Updates'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(M3ECard).first,
+          matching: find.text('Zeta'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(M3ECard).at(1),
+          matching: find.text('Check for Updates'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(M3EBadge), findsOneWidget);
 
       final shapeContainer = tester.widget<M3EShapeContainer>(
         find.byType(M3EShapeContainer).first,

@@ -31,6 +31,7 @@ class _WeatherHeaderTelemetryState extends State<WeatherHeaderTelemetry>
     with SingleTickerProviderStateMixin {
   final OverlayPortalController _overlayController = OverlayPortalController();
   final LayerLink _layerLink = LayerLink();
+  final GlobalKey _triggerKey = GlobalKey();
   final Object _tapRegionGroupId = Object();
 
   AnimationController? _animController;
@@ -208,19 +209,59 @@ class _WeatherHeaderTelemetryState extends State<WeatherHeaderTelemetry>
       return const SizedBox.shrink();
     }
 
-    final screenWidth = MediaQuery.sizeOf(overlayContext).width;
-    final isNarrow = screenWidth < 600;
-    final maxWidth = math.min(370.0, screenWidth - 24);
-    final minWidth = math.min(340.0, maxWidth);
+    final mediaQuery = MediaQuery.of(overlayContext);
+    final overlayBox =
+        Overlay.maybeOf(overlayContext)?.context.findRenderObject()
+            as RenderBox?;
+    final viewportSize = (overlayBox != null && overlayBox.hasSize)
+        ? overlayBox.size
+        : mediaQuery.size;
+    final safePadding = mediaQuery.padding;
+    final cardWidth = math.min(
+      370.0,
+      math.max(240.0, viewportSize.width - 24.0),
+    );
+    final minWidth = math.min(320.0, cardWidth);
+
+    double dx = 0.0;
+    double maxHeight = math.max(
+      180.0,
+      viewportSize.height - safePadding.vertical - 32.0,
+    );
+
+    final triggerObject = _triggerKey.currentContext?.findRenderObject();
+    if (triggerObject is RenderBox &&
+        triggerObject.hasSize &&
+        triggerObject.attached &&
+        overlayBox != null &&
+        overlayBox.hasSize) {
+      final triggerTopLeft = triggerObject.localToGlobal(
+        Offset.zero,
+        ancestor: overlayBox,
+      );
+      const minLeft = 12.0;
+      final maxLeft = math.max(
+        minLeft,
+        viewportSize.width - cardWidth - 12.0,
+      );
+      final clampedLeft = triggerTopLeft.dx.clamp(minLeft, maxLeft);
+      dx = clampedLeft - triggerTopLeft.dx;
+
+      final triggerBottom = triggerTopLeft.dy + triggerObject.size.height + 8.0;
+      maxHeight = math.max(
+        180.0,
+        viewportSize.height - safePadding.bottom - triggerBottom - 16.0,
+      );
+    }
 
     return Align(
       alignment: Alignment.topLeft,
       child: CompositedTransformFollower(
         link: _layerLink,
         showWhenUnlinked: false,
-        targetAnchor: isNarrow ? Alignment.bottomRight : Alignment.bottomLeft,
-        followerAnchor: isNarrow ? Alignment.topRight : Alignment.topLeft,
-        offset: const Offset(0, 8),
+        targetAnchor: Alignment.bottomLeft,
+        followerAnchor: Alignment.topLeft,
+        offset: Offset(dx, 8),
         child: TapRegion(
           groupId: _tapRegionGroupId,
           onTapOutside: (_) => _closeFlyout(),
@@ -239,7 +280,7 @@ class _WeatherHeaderTelemetryState extends State<WeatherHeaderTelemetry>
                   offset: Offset(0, slide),
                   child: Transform.scale(
                     scale: scale,
-                    alignment: Alignment.topCenter,
+                    alignment: Alignment.topLeft,
                     child: Opacity(
                       opacity: fade.clamp(0.0, 1.0),
                       child: ClipRRect(
@@ -253,11 +294,14 @@ class _WeatherHeaderTelemetryState extends State<WeatherHeaderTelemetry>
               child: ConstrainedBox(
                 constraints: BoxConstraints(
                   minWidth: minWidth,
-                  maxWidth: maxWidth,
+                  maxWidth: cardWidth,
+                  maxHeight: maxHeight,
                 ),
-                child: _WeatherFlyoutCard(
-                  onDismiss: _closeFlyout,
-                  onOpenSettings: _navigateToWeatherSettings,
+                child: SingleChildScrollView(
+                  child: _WeatherFlyoutCard(
+                    onDismiss: _closeFlyout,
+                    onOpenSettings: _navigateToWeatherSettings,
+                  ),
                 ),
               ),
             ),
@@ -303,7 +347,7 @@ class _WeatherHeaderTelemetryState extends State<WeatherHeaderTelemetry>
         }
       },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        padding: const EdgeInsets.only(left: 0, right: 8, top: 2, bottom: 2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -353,6 +397,7 @@ class _WeatherHeaderTelemetryState extends State<WeatherHeaderTelemetry>
         controller: _overlayController,
         overlayChildBuilder: _buildOverlayChild,
         child: CompositedTransformTarget(
+          key: _triggerKey,
           link: _layerLink,
           child: TapRegion(groupId: _tapRegionGroupId, child: chipContent),
         ),
@@ -408,7 +453,7 @@ class _WeatherFlyoutCard extends StatelessWidget {
         elevation: 0,
         margin: EdgeInsets.zero,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+          padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -417,28 +462,31 @@ class _WeatherFlyoutCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  // 1. Pointed & Stretched Large Temperature
-                  Transform.scale(
-                    scaleY: 1.25,
-                    alignment: Alignment.bottomLeft,
-                    child: Text(
-                      '$temp°',
-                      style: TextStyle(
-                        fontFamily: 'GoogleSansFlex',
-                        fontSize: 94,
-                        height: 1.0,
-                        color: colorScheme.onSurfaceVariant,
-                        fontVariations: const [
-                          FontVariation('wght', 600),
-                          FontVariation('wdth', 80),
-                          FontVariation('ROND', 10),
-                          FontVariation('opsz', 144),
-                          FontVariation('slnt', 0),
-                        ],
+                  // 1. Expressive Large Temperature bounded cleanly within the header row
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 96),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '$temp°',
+                        style: TextStyle(
+                          fontFamily: 'GoogleSansFlex',
+                          fontSize: 64,
+                          height: 0.95,
+                          color: colorScheme.onSurfaceVariant,
+                          fontVariations: const [
+                            FontVariation('wght', 600),
+                            FontVariation('wdth', 82),
+                            FontVariation('ROND', 10),
+                            FontVariation('opsz', 144),
+                            FontVariation('slnt', 0),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 10),
 
                   // 2. Middle Column: Location at top, H/L, Humidity, Wind Speed
                   Expanded(
@@ -452,7 +500,7 @@ class _WeatherFlyoutCard extends StatelessWidget {
                           children: [
                             Icon(
                               Icons.location_on_rounded,
-                              size: 16,
+                              size: 15,
                               color: colorScheme.primary,
                             ),
                             const SizedBox(width: 4),
@@ -460,7 +508,7 @@ class _WeatherFlyoutCard extends StatelessWidget {
                               child: Text(
                                 city,
                                 style: textTheme.labelMedium?.copyWith(
-                                  fontSize: 14,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w700,
                                   color: colorScheme.onSurface,
                                 ),
@@ -472,40 +520,44 @@ class _WeatherFlyoutCard extends StatelessWidget {
                         ),
                         if (minTemp != null && maxTemp != null) ...[
                           const SizedBox(height: 4),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.arrow_upward_rounded,
-                                size: 15,
-                                color: Color(0xFFFF7043), // warm coral/orange
-                              ),
-                              Text(
-                                '$maxTemp°',
-                                style: textTheme.labelMedium?.copyWith(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: colorScheme.onSurface,
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.arrow_upward_rounded,
+                                  size: 14,
+                                  color: Color(0xFFFF7043),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              const Icon(
-                                Icons.arrow_downward_rounded,
-                                size: 15,
-                                color: Color(0xFF42A5F5), // cool sky blue
-                              ),
-                              Text(
-                                '$minTemp°',
-                                style: textTheme.labelMedium?.copyWith(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  color: colorScheme.onSurface,
+                                Text(
+                                  '$maxTemp°',
+                                  style: textTheme.labelMedium?.copyWith(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: colorScheme.onSurface,
+                                  ),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: 6),
+                                const Icon(
+                                  Icons.arrow_downward_rounded,
+                                  size: 14,
+                                  color: Color(0xFF42A5F5),
+                                ),
+                                Text(
+                                  '$minTemp°',
+                                  style: textTheme.labelMedium?.copyWith(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: colorScheme.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
-                        const SizedBox(height: 6),
+                        const SizedBox(height: 5),
 
                         // Humidity
                         Row(
@@ -513,16 +565,20 @@ class _WeatherFlyoutCard extends StatelessWidget {
                           children: [
                             Icon(
                               Icons.water_drop_rounded,
-                              size: 16,
+                              size: 15,
                               color: Colors.blue.shade400,
                             ),
-                            const SizedBox(width: 5),
-                            Text(
-                              '$humidity%',
-                              style: textTheme.labelMedium?.copyWith(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: colorScheme.onSurface,
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                '$humidity%',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.labelMedium?.copyWith(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.onSurface,
+                                ),
                               ),
                             ),
                           ],
@@ -535,16 +591,20 @@ class _WeatherFlyoutCard extends StatelessWidget {
                           children: [
                             Icon(
                               Icons.air_rounded,
-                              size: 16,
+                              size: 15,
                               color: Colors.teal.shade300,
                             ),
-                            const SizedBox(width: 5),
-                            Text(
-                              '$wind km/h',
-                              style: textTheme.labelMedium?.copyWith(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: colorScheme.onSurface,
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                '$wind km/h',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.labelMedium?.copyWith(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: colorScheme.onSurface,
+                                ),
                               ),
                             ),
                           ],
@@ -552,43 +612,43 @@ class _WeatherFlyoutCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 8),
 
                   // 3. Right Side: Weather Icon + Status below icon
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      WeatherIcon(
-                        name: weather?.iconName ?? 'clear_day',
-                        size: 56,
-                        isDay: weather?.isEffectivelyDay,
-                      ),
-                      const SizedBox(height: 6),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 105),
-                        child: Text(
+                  SizedBox(
+                    width: 76,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        WeatherIcon(
+                          name: weather?.iconName ?? 'clear_day',
+                          size: 46,
+                          isDay: weather?.isEffectivelyDay,
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
                           condition,
                           textAlign: TextAlign.center,
                           style: textTheme.labelSmall?.copyWith(
-                            fontSize: 12,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                             color: colorScheme.onSurfaceVariant,
                           ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
 
               // ─── 24-Hour Forecast Horizontal Strip ───────────────────────
               if (hourly.isNotEmpty) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 SizedBox(
-                  height: 110,
+                  height: 108,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     itemCount: hourly.length,
@@ -597,8 +657,11 @@ class _WeatherFlyoutCard extends StatelessWidget {
                       final item = hourly[index];
                       final isNow = index == 0;
                       return Container(
-                        width: 50,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        width: 52,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 10,
+                        ),
                         decoration: BoxDecoration(
                           color: isNow
                               ? colorScheme.primaryContainer
@@ -612,35 +675,41 @@ class _WeatherFlyoutCard extends StatelessWidget {
                               : BorderRadius.circular(8),
                         ),
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                           children: [
-                            Text(
-                              _formatTime(item.time),
-                              style: textTheme.labelSmall?.copyWith(
-                                fontSize: 12,
-                                fontWeight: isNow
-                                    ? FontWeight.w900
-                                    : FontWeight.w700,
-                                color: isNow
-                                    ? colorScheme.primary
-                                    : colorScheme.tertiary,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _formatTime(item.time),
+                                maxLines: 1,
+                                style: textTheme.labelSmall?.copyWith(
+                                  fontSize: 12,
+                                  fontWeight: isNow
+                                      ? FontWeight.w900
+                                      : FontWeight.w700,
+                                  color: isNow
+                                      ? colorScheme.primary
+                                      : colorScheme.tertiary,
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 5),
                             WeatherIcon(
                               name: item.iconName,
                               size: 28,
                               isDay: item.isDay,
                             ),
-                            const SizedBox(height: 5),
-                            Text(
-                              '${item.temperature.round()}°',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: isNow
-                                    ? colorScheme.primary
-                                    : colorScheme.tertiary,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                '${item.temperature.round()}°',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: isNow
+                                      ? colorScheme.primary
+                                      : colorScheme.tertiary,
+                                ),
                               ),
                             ),
                           ],
@@ -651,7 +720,7 @@ class _WeatherFlyoutCard extends StatelessWidget {
                 ),
               ],
 
-              const SizedBox(height: 15),
+              const SizedBox(height: 12),
 
               // ─── Actions: Refresh & Settings ─────────────────────────────
               M3EList(

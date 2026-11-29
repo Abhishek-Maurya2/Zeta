@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/task.dart';
+import '../models/task_category.dart';
 import '../database/database_provider.dart';
 import 'supabase_service.dart';
 import 'network_service.dart';
@@ -55,7 +56,23 @@ class SupabaseSyncService {
   void Function(Task task, String eventType)? onRemoteChange;
   Future<void> Function(Task task, DateTime syncedAt)? onTaskSynced;
   Future<Task?> Function(String taskId)? getTaskForSync;
+  void Function(TaskCategory category, String eventType)? onRemoteCategoryChange;
+  Future<void> Function(TaskCategory category, DateTime syncedAt)?
+  onCategorySynced;
+  Future<TaskCategory?> Function(String categoryId)? getCategoryForSync;
   Future<void> Function()? onNetworkReconnect;
+
+  bool _supportsRemoteCategoryColumn = true;
+  bool _supportsRemoteCategoriesTable = true;
+
+  bool _isMissingRemoteCategoryError(Object error, String target) {
+    final msg = error.toString().toLowerCase();
+    return msg.contains(target) &&
+        (msg.contains('pgrst') ||
+            msg.contains('schema cache') ||
+            msg.contains('does not exist') ||
+            msg.contains('column'));
+  }
 
   final List<Task> _pendingQueue = [];
   final _outbox = DatabaseProvider.instance.syncOutboxDao;
@@ -65,7 +82,12 @@ class SupabaseSyncService {
     onRemoteChange = null;
     onTaskSynced = null;
     getTaskForSync = null;
+    onRemoteCategoryChange = null;
+    onCategorySynced = null;
+    getCategoryForSync = null;
     onNetworkReconnect = null;
+    _supportsRemoteCategoryColumn = true;
+    _supportsRemoteCategoriesTable = true;
     for (final timer in _debounceTimers.values) {
       timer.cancel();
     }
@@ -98,9 +120,38 @@ class SupabaseSyncService {
     if (userId == null || userId.isEmpty) return {};
     final pending = await _outbox.pendingForAccount(userId, feature: 'tasks');
     return pending
-        .where((item) => item.operation == 'delete')
+        .where(
+          (item) => item.entityType == 'task' && item.operation == 'delete',
+        )
         .map((item) => item.entityId)
         .toSet();
+  }
+
+  Future<Set<String>> _getPendingCategoryDeletions() async {
+    final userId = effectiveUserId;
+    if (userId == null || userId.isEmpty) return {};
+    final pending = await _outbox.pendingForAccount(userId, feature: 'tasks');
+    return pending
+        .where(
+          (item) =>
+              item.entityType == 'task_category' && item.operation == 'delete',
+        )
+        .map((item) => item.entityId)
+        .toSet();
+  }
+
+  Future<void> queueCategoryDeletions(Iterable<String> categoryIds) async {
+    final userId = effectiveUserId;
+    if (userId == null || userId.isEmpty) return;
+    for (final categoryId in categoryIds) {
+      await _outbox.enqueue(
+        userId: userId,
+        feature: 'tasks',
+        entityType: 'task_category',
+        entityId: Task.supabaseIdFor(categoryId),
+        operation: 'delete',
+      );
+    }
   }
 
   /// Processes any queued offline tasks that previously failed to push,
@@ -124,7 +175,40 @@ class SupabaseSyncService {
       );
       for (final item in pendingDeletions) {
         try {
-          if (item.operation == 'delete') {
+          if (item.entityType == 'task_category') {
+            if (!_supportsRemoteCategoriesTable) {
+              await _outbox.complete(item.id, item.createdAtMs);
+              continue;
+            }
+            if (item.operation == 'delete') {
+              try {
+                await _supabaseService.client
+                    .from('task_categories')
+                    .delete()
+                    .eq('id', item.entityId)
+                    .timeout(const Duration(seconds: 15));
+                await _outbox.complete(item.id, item.createdAtMs);
+              } catch (e) {
+                if (_isMissingRemoteCategoryError(e, 'task_categories')) {
+                  _supportsRemoteCategoriesTable = false;
+                  await _outbox.complete(item.id, item.createdAtMs);
+                } else {
+                  rethrow;
+                }
+              }
+            } else if (item.operation == 'upsert') {
+              final category = await getCategoryForSync?.call(item.entityId);
+              if (category == null || await pushCategory(category)) {
+                await _outbox.complete(item.id, item.createdAtMs);
+              } else {
+                await _outbox.recordFailure(
+                  item.id,
+                  item.createdAtMs,
+                  _lastError ?? 'Category push failed.',
+                );
+              }
+            }
+          } else if (item.operation == 'delete') {
             await _supabaseService.client
                 .from('tasks')
                 .delete()
@@ -276,16 +360,22 @@ class SupabaseSyncService {
       }
       return false;
     }
-    final row = task.toSupabaseRow(userId: userId);
+    final row = task.toSupabaseRow(
+      userId: userId,
+      includeCategoryId: _supportsRemoteCategoryColumn,
+    );
 
     int retryCount = 0;
     const maxRetries = 3;
 
     while (retryCount < maxRetries) {
       try {
+        final effectiveRow = _supportsRemoteCategoryColumn
+            ? row
+            : task.toSupabaseRow(userId: userId, includeCategoryId: false);
         await _supabaseService.client
             .from('tasks')
-            .upsert(row)
+            .upsert(effectiveRow)
             .timeout(const Duration(seconds: 15));
         debugPrint(
           'SupabaseSyncService: Upserted task "${task.title}" (${task.id})',
@@ -297,6 +387,14 @@ class SupabaseSyncService {
         NetworkService().markOnline();
         return true;
       } catch (e) {
+        if (_supportsRemoteCategoryColumn &&
+            _isMissingRemoteCategoryError(e, 'category_id')) {
+          _supportsRemoteCategoryColumn = false;
+          debugPrint(
+            'SupabaseSyncService: Remote tasks.category_id column unavailable; retrying task push without category_id.',
+          );
+          continue;
+        }
         retryCount++;
         debugPrint(
           'SupabaseSyncService: Push attempt $retryCount failed for ${task.id}: $e',
@@ -313,6 +411,82 @@ class SupabaseSyncService {
       }
     }
     return false;
+  }
+
+  /// Pull categories from Supabase `public.task_categories` table.
+  /// Returns null when the remote table does not exist yet or fetch failed.
+  Future<List<TaskCategory>?> pullCategories() async {
+    if (!_supportsRemoteCategoriesTable ||
+        !_supabaseService.isInitialized ||
+        !_supabaseService.isAuthenticated ||
+        !NetworkService().isOnline) {
+      return null;
+    }
+
+    try {
+      final userId = effectiveUserId;
+      if (userId == null || userId.isEmpty) return null;
+
+      final response = await _supabaseService.client
+          .from('task_categories')
+          .select()
+          .eq('user_id', userId)
+          .order('sort_order', ascending: true)
+          .timeout(const Duration(seconds: 15));
+
+      final pendingDeletions = await _getPendingCategoryDeletions();
+      final categories = <TaskCategory>[];
+      for (final row in (response as List<dynamic>)) {
+        final cat = TaskCategory.fromSupabaseRow(row as Map<String, dynamic>);
+        if (!pendingDeletions.contains(cat.id) &&
+            !pendingDeletions.contains(Task.supabaseIdFor(cat.id))) {
+          categories.add(cat);
+        }
+      }
+      return categories;
+    } catch (e) {
+      if (_isMissingRemoteCategoryError(e, 'task_categories')) {
+        _supportsRemoteCategoriesTable = false;
+        debugPrint(
+          'SupabaseSyncService: Remote task_categories table not found yet; staying local-only for categories.',
+        );
+      } else {
+        debugPrint('SupabaseSyncService: pullCategories failed - $e');
+      }
+      return null;
+    }
+  }
+
+  Future<bool> pushCategory(TaskCategory category) async {
+    if (!_supportsRemoteCategoriesTable) return true;
+    if (!_supabaseService.isInitialized ||
+        !_supabaseService.isAuthenticated ||
+        !NetworkService().isOnline) {
+      return false;
+    }
+
+    final userId = effectiveUserId;
+    if (userId == null || userId.isEmpty) return false;
+
+    try {
+      await _supabaseService.client
+          .from('task_categories')
+          .upsert(category.toSupabaseRow(userId: userId))
+          .timeout(const Duration(seconds: 15));
+      final syncedAt = DateTime.now();
+      await onCategorySynced?.call(category, syncedAt);
+      category.lastSyncedAt = syncedAt;
+      return true;
+    } catch (e) {
+      if (_isMissingRemoteCategoryError(e, 'task_categories')) {
+        _supportsRemoteCategoriesTable = false;
+        return true;
+      }
+      debugPrint(
+        'SupabaseSyncService: pushCategory failed for ${category.id}: $e',
+      );
+      return false;
+    }
   }
 
   /// Soft deletes or permanently deletes a task in Supabase.

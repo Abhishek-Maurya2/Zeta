@@ -90,6 +90,33 @@ class MindMapNodeCard extends StatelessWidget {
     final borderRadius = BorderRadius.circular(
       node.isCollapsed ? bounds.height / 2 : (isRoot ? 10 : 9),
     );
+    final isCardDark =
+        ThemeData.estimateBrightnessForColor(cardBgColor) == Brightness.dark;
+    final successColors = context.theme.successColors;
+    final revisionEnabled = node.style.revisionEnabled;
+    final revisionProgress = node.style.revisionProgress;
+    final isGoalMet = node.style.isRevisionGoalMet;
+
+    final Color progressFillColor;
+    if (isGoalMet) {
+      progressFillColor =
+          Color.lerp(
+            cardBgColor,
+            successColors.success,
+            isCardDark ? 0.28 : 0.24,
+          ) ??
+          cardBgColor;
+    } else if (isCardDark) {
+      progressFillColor =
+          Color.lerp(cardBgColor, Colors.white, 0.12) ?? cardBgColor;
+    } else {
+      progressFillColor =
+          Color.lerp(cardBgColor, colorScheme.primary, 0.16) ?? cardBgColor;
+    }
+
+    final Color trackAccentColor = isGoalMet
+        ? successColors.success
+        : colorScheme.primary;
 
     return Material(
       type: MaterialType.transparency,
@@ -105,61 +132,124 @@ class MindMapNodeCard extends StatelessWidget {
             borderRadius: borderRadius,
             border: border,
           ),
-          padding: EdgeInsets.symmetric(
-            horizontal: isRoot ? 18 : 14,
-            vertical: isRoot ? 13 : 10,
-          ),
-          alignment: Alignment.centerLeft,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              // 1. Genuine M3E Expressive Checkbox
-              if (node.style.hasCheckbox) ...[
-                M3ECheckbox(
-                  value: node.style.isChecked,
-                  focusable: false,
-                  onChanged: (_) {
-                    ZetaHaptics.light();
-                    provider.toggleNodeChecked(node.id);
-                  },
-                ),
-                const SizedBox(width: MindMapNodeMetrics.checkboxGap),
-              ],
-
-              // 2. Node Content: Inline Editor or Pure Expanding Text
-              Expanded(
-                child: isEditing
-                    ? MindMapNodeEditor(
-                        node: node,
-                        controller: textController,
-                        focusNode: focusNode,
-                        onCommit: onCommitEdit,
-                        onCancel: onCancelEdit,
-                      )
-                    : Text(
-                        node.content.isEmpty
-                            ? (isRoot ? 'Central Topic' : 'Node')
-                            : node.content,
-                        softWrap: true,
-                        maxLines: 10,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodyMedium?.copyWith(
-                          fontFamily: 'GoogleSansFlex',
-                          fontSize: isRoot ? 18 : 16,
-                          fontWeight: isRoot
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: textColor,
-                          height: 1.35,
-                          decoration: node.style.isChecked
-                              ? TextDecoration.lineThrough
-                              : null,
-                          decorationColor: textColor.withValues(alpha: 0.6),
+          child: ClipRRect(
+            borderRadius: borderRadius,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: revisionEnabled ? revisionProgress : 0.0),
+              duration: M3MotionDuration.medium2,
+              curve: M3MotionEasing.emphasizedDecelerate,
+              builder: (context, animatedProgress, contentChild) {
+                final clampedProgress = animatedProgress.clamp(0.0, 1.0);
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // M3E two-tone background fill sweep
+                    if (revisionEnabled && clampedProgress > 0.0)
+                      Positioned.fill(
+                        child: FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: clampedProgress,
+                          child: ColoredBox(color: progressFillColor),
                         ),
                       ),
+
+                    // Main card row content
+                    contentChild!,
+
+                    // M3E bottom progress indicator track
+                    if (revisionEnabled)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: 3.5,
+                        child: ColoredBox(
+                          color: textColor.withValues(alpha: 0.10),
+                          child: clampedProgress > 0.0
+                              ? FractionallySizedBox(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: clampedProgress,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: trackAccentColor,
+                                      borderRadius:
+                                          const BorderRadius.horizontal(
+                                            right: Radius.circular(999),
+                                          ),
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                  ],
+                );
+              },
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: isRoot ? 18 : 14,
+                  right: isRoot ? 18 : 14,
+                  top: isRoot ? 13 : 10,
+                  bottom: (isRoot ? 13 : 10) + (revisionEnabled ? 2.0 : 0.0),
+                ),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      // 1. Genuine M3E Expressive Checkbox
+                      if (node.style.hasCheckbox) ...[
+                        M3ECheckbox(
+                          value: node.style.isChecked,
+                          focusable: false,
+                          onChanged: (_) {
+                            ZetaHaptics.light();
+                            provider.toggleNodeChecked(node.id);
+                          },
+                        ),
+                        const SizedBox(width: MindMapNodeMetrics.checkboxGap),
+                      ],
+
+                      // 2. Node Content: Inline Editor or Pure Expanding Text
+                      Expanded(
+                        child: isEditing
+                            ? MindMapNodeEditor(
+                                node: node,
+                                controller: textController,
+                                focusNode: focusNode,
+                                onCommit: onCommitEdit,
+                                onCancel: onCancelEdit,
+                              )
+                            : Text(
+                                node.content.isEmpty
+                                    ? (isRoot ? 'Central Topic' : 'Node')
+                                    : node.content,
+                                softWrap: true,
+                                maxLines: 10,
+                                overflow: TextOverflow.ellipsis,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  fontFamily: 'GoogleSansFlex',
+                                  fontSize: isRoot ? 18 : 16,
+                                  fontWeight: isRoot
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: textColor,
+                                  height: 1.35,
+                                  decoration: node.style.isChecked
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                  decorationColor: textColor.withValues(
+                                    alpha: 0.6,
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ],
+            ),
           ),
         ),
       ),

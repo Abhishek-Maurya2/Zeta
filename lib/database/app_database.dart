@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:drift/drift.dart';
 
 import '../models/task.dart';
+import '../models/task_category.dart';
 import '../models/pomodoro.dart';
 import '../models/attachment.dart';
 import '../pages/space/models/mindmap.dart';
@@ -23,6 +24,7 @@ part 'app_database.g.dart';
 @DriftDatabase(
   tables: [
     TasksTable,
+    TaskCategoriesTable,
     PomodoroSessionsTable,
     ProfilesTable,
     MindmapsTable,
@@ -32,7 +34,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 14;
+  int get schemaVersion => 15;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -59,6 +61,12 @@ class AppDatabase extends _$AppDatabase {
       await customStatement(
         'CREATE INDEX IF NOT EXISTS idx_mindmaps_user_updated ON mindmaps (user_id, deleted_at_ms, updated_at_ms DESC);',
       );
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_tasks_category ON tasks (user_id, category_id, deleted_at_ms);',
+      );
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_task_categories_user_active ON task_categories (user_id, deleted_at_ms, sort_order, name);',
+      );
     },
     onUpgrade: (m, from, to) async {
       if (from < 10) {
@@ -78,6 +86,11 @@ class AppDatabase extends _$AppDatabase {
         await customStatement(
           'CREATE INDEX IF NOT EXISTS idx_mindmaps_user_updated ON mindmaps (user_id, deleted_at_ms, updated_at_ms DESC);',
         );
+      }
+
+      if (from < 15) {
+        await m.addColumn(tasksTable, tasksTable.categoryId);
+        await m.createTable(taskCategoriesTable);
       }
 
       // Unconditionally ensure sync_outbox table and all performance indexes exist
@@ -101,6 +114,12 @@ class AppDatabase extends _$AppDatabase {
       );
       await customStatement(
         'CREATE INDEX IF NOT EXISTS idx_mindmaps_user_updated ON mindmaps (user_id, deleted_at_ms, updated_at_ms DESC);',
+      );
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_tasks_category ON tasks (user_id, category_id, deleted_at_ms);',
+      );
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_task_categories_user_active ON task_categories (user_id, deleted_at_ms, sort_order, name);',
       );
     },
     beforeOpen: (details) async {
@@ -201,6 +220,7 @@ class AppDatabase extends _$AppDatabase {
       dueDate: row.dueDate,
       hasTime: row.hasTime,
       dueTime: row.dueTime,
+      categoryId: row.categoryId,
       subtasks: subtasks,
       attachments: attachments,
       createdAt: DateTime.fromMillisecondsSinceEpoch(row.createdAtMs),
@@ -228,6 +248,7 @@ class AppDatabase extends _$AppDatabase {
       dueDate: Value(t.dueDate),
       hasTime: Value(t.hasTime),
       dueTime: Value(t.dueTime),
+      categoryId: Value(t.categoryId),
       subtasksJson: Value(
         jsonEncode(t.subtasks.map((s) => s.toJson()).toList()),
       ),
@@ -239,6 +260,44 @@ class AppDatabase extends _$AppDatabase {
       completedAtMs: Value(t.completedAt?.millisecondsSinceEpoch),
       deletedAtMs: Value(t.deletedAt?.millisecondsSinceEpoch),
       lastSyncedAtMs: Value(t.lastSyncedAt?.millisecondsSinceEpoch),
+    );
+  }
+
+  // ─── TaskCategory helpers ───────────────────────────────────────────────────
+
+  /// Converts a drift [TaskCategoriesTableData] row into a domain [TaskCategory].
+  static TaskCategory rowToCategory(TaskCategoriesTableData row) {
+    return TaskCategory(
+      id: row.id,
+      userId: row.userId,
+      name: row.name,
+      colorValue: row.colorValue,
+      iconKey: row.iconKey,
+      sortOrder: row.sortOrder,
+      createdAt: DateTime.fromMillisecondsSinceEpoch(row.createdAtMs),
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(row.updatedAtMs),
+      deletedAt: row.deletedAtMs != null
+          ? DateTime.fromMillisecondsSinceEpoch(row.deletedAtMs!)
+          : null,
+      lastSyncedAt: row.lastSyncedAtMs != null
+          ? DateTime.fromMillisecondsSinceEpoch(row.lastSyncedAtMs!)
+          : null,
+    );
+  }
+
+  /// Converts a domain [TaskCategory] into a drift [TaskCategoriesTableCompanion].
+  static TaskCategoriesTableCompanion categoryToCompanion(TaskCategory c) {
+    return TaskCategoriesTableCompanion(
+      id: Value(c.id),
+      userId: Value(AccountScope.userId ?? c.userId),
+      name: Value(c.name),
+      colorValue: Value(c.colorValue),
+      iconKey: Value(c.iconKey),
+      sortOrder: Value(c.sortOrder),
+      createdAtMs: Value(c.createdAt.millisecondsSinceEpoch),
+      updatedAtMs: Value(c.updatedAt.millisecondsSinceEpoch),
+      deletedAtMs: Value(c.deletedAt?.millisecondsSinceEpoch),
+      lastSyncedAtMs: Value(c.lastSyncedAt?.millisecondsSinceEpoch),
     );
   }
 

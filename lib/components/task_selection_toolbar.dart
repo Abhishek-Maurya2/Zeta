@@ -1,10 +1,12 @@
 ﻿import 'package:flutter/material.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 import 'package:zeta/core/core.dart';
 
 import '../providers/task_provider.dart';
 import '../utils/haptics.dart';
+import 'category_picker_dialog.dart';
 import 'zeta_floating_toolbar.dart';
 
 /// Floating selection toolbar that slides into view when one or more tasks
@@ -89,6 +91,37 @@ class TaskSelectionToolbar extends StatelessWidget {
                         ),
                       ),
                     ),
+                  ),
+                ),
+
+                // ── Set Category ─────────────────────────────────────────────────────
+                M3EToolbarWidget(
+                  child: Builder(
+                    builder: (btnContext) {
+                      return M3EIconButton(
+                        icon: const Icon(Symbols.label_rounded, size: 22),
+                        tooltip: 'Set Category',
+                        size: M3EIconButtonSize.sm,
+                        variant: M3EIconButtonVariant.standard,
+                        onPressed: () {
+                          ZetaHaptics.light();
+                          final box =
+                              btnContext.findRenderObject() as RenderBox?;
+                          final anchor = box != null
+                              ? (box.localToGlobal(Offset.zero) & box.size)
+                              : Rect.zero;
+                          showCategoryAssignmentMenu(
+                            context: btnContext,
+                            anchor: anchor,
+                            position: M3EMenuAnchorPosition.topStart,
+                            taskProvider: taskProvider,
+                            currentCategoryId: null,
+                            onSelected: (catId) =>
+                                taskProvider.setCategoryForSelectedTasks(catId),
+                          );
+                        },
+                      );
+                    },
                   ),
                 ),
 

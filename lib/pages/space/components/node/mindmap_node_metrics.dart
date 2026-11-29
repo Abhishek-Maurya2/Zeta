@@ -16,7 +16,7 @@ class MindMapNodeMetrics {
   static const double checkboxOverhead = 58.0; // 48 slot + 8 gap + 2 cushion
 
   // Global hit margin & safety margins
-  static const double hitMargin = 48.0;
+  static const double hitMargin = 96.0;
   static const double safetyBuffer = 14.0;
 
   // Maximum node width constraint

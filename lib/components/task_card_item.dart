@@ -1,8 +1,11 @@
-﻿import 'package:zeta/core/core.dart';
+﻿import 'package:provider/provider.dart';
+import 'package:zeta/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 
 import '../models/task.dart';
+import '../models/task_category.dart';
+import '../providers/task_provider.dart';
 import '../theme/breakpoints.dart';
 import '../theme/motion_tokens.dart';
 import '../utils/haptics.dart';
@@ -31,6 +34,8 @@ class TaskCardItem extends StatefulWidget {
   final List<Widget>? extraChips;
   final bool? moveChipsToTrailing;
   final int? titleMaxLines;
+  final TaskCategory? category;
+  final VoidCallback? onCategoryTap;
 
   const TaskCardItem({
     super.key,
@@ -52,6 +57,8 @@ class TaskCardItem extends StatefulWidget {
     this.extraChips,
     this.moveChipsToTrailing,
     this.titleMaxLines,
+    this.category,
+    this.onCategoryTap,
   });
 
   @override
@@ -89,6 +96,16 @@ class _TaskCardItemState extends State<TaskCardItem> {
     final hasSubtasks = subtasks.isNotEmpty;
     final isCompletedOrDeleted = isDeleted || task.completed;
     final displayDescription = task.description;
+    TaskProvider? maybeProvider;
+    if (widget.category == null && task.categoryId != null) {
+      try {
+        maybeProvider = context.read<TaskProvider>();
+      } on ProviderNotFoundException {
+        maybeProvider = null;
+      }
+    }
+    final resolvedCategory =
+        widget.category ?? maybeProvider?.categoryFor(task);
 
     final sizeClass = ZetaWindowSizeClass.of(context);
     final isCompact = sizeClass.isCompact;
@@ -103,16 +120,32 @@ class _TaskCardItemState extends State<TaskCardItem> {
     final chips = <Widget>[
       if (isDeleted && task.deletedAt != null)
         TaskDeletedDateChip(timestamp: task.deletedAt),
-      if (task.dueDate != null)
-        TaskDueDateChip(
-          task: task,
-          isCompleted: isCompletedOrDeleted,
-        ),
       if (hasSubtasks)
         TaskSubtasksBadge(
           subtasks: subtasks,
           isExpanded: isExpanded,
           onToggleExpand: isDeleted ? null : onToggleExpand,
+        ),
+      if (task.dueDate != null)
+        TaskDueDateChip(
+          task: task,
+          isCompleted: isCompletedOrDeleted,
+        ),
+      if (resolvedCategory != null)
+        TaskCategoryChip(
+          category: resolvedCategory,
+          isCompleted: isCompletedOrDeleted,
+          onTap: isDeleted
+              ? null
+              : (widget.onCategoryTap ??
+                    (maybeProvider != null
+                        ? () {
+                            ZetaHaptics.selection();
+                            maybeProvider!.setCategoryFilter(
+                              resolvedCategory.id,
+                            );
+                          }
+                        : null)),
         ),
       if (task.attachments.isNotEmpty)
         TaskAttachmentsChipGroup(

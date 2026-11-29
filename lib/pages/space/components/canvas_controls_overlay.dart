@@ -192,12 +192,12 @@ class _VerticalConnectedButtonPair extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final borderRadius = isTop
         ? const BorderRadius.vertical(
-            top: Radius.circular(30),
-            bottom: Radius.circular(4),
+            top: Radius.circular(50),
+            bottom: Radius.circular(5),
           )
         : const BorderRadius.vertical(
-            top: Radius.circular(4),
-            bottom: Radius.circular(30),
+            top: Radius.circular(5),
+            bottom: Radius.circular(50),
           );
 
     return GlassSurface(
@@ -209,10 +209,10 @@ class _VerticalConnectedButtonPair extends StatelessWidget {
       child: M3EButton(
         style: M3EButtonStyle.tonal,
         size: M3EButtonSize.custom(
-          width: 43,
-          height: 44,
+          width: 45,
+          height: 50,
           hPadding: 0,
-          iconSize: 20,
+          iconSize: 22,
           iconGap: 0,
         ),
         enabled: action.enabled,
