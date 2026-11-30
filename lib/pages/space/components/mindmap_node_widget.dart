@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_symbols_icons/symbols.dart';
@@ -163,6 +164,9 @@ class _MindMapNodeWidgetState extends State<MindMapNodeWidget> {
     }
 
     const hitMargin = MindMapNodeMetrics.hitMargin;
+    final isMobile =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
 
     final cardWidget = Listener(
       onPointerSignal: _handlePointerSignal,
@@ -196,18 +200,18 @@ class _MindMapNodeWidgetState extends State<MindMapNodeWidget> {
             );
           }
         },
-        onLongPressStart: (details) {
-          if (!isEditing) {
-            MindMapNodeMenu.showContextMenu(
-              context: context,
-              globalPosition: details.globalPosition,
-              node: widget.node,
-              hasChildren: widget.hasChildren,
-              childCount: widget.childCount,
-              provider: provider,
-            );
-          }
-        },
+        onLongPressStart: (isEditing || isMobile)
+            ? null
+            : (details) {
+                MindMapNodeMenu.showContextMenu(
+                  context: context,
+                  globalPosition: details.globalPosition,
+                  node: widget.node,
+                  hasChildren: widget.hasChildren,
+                  childCount: widget.childCount,
+                  provider: provider,
+                );
+              },
         child: MindMapNodeCard(
           node: widget.node,
           bounds: widget.bounds,
@@ -278,6 +282,8 @@ class _MindMapNodeWidgetState extends State<MindMapNodeWidget> {
                   child: Center(
                     child: _NodeQuickActionBar(
                       node: widget.node,
+                      hasChildren: widget.hasChildren,
+                      childCount: widget.childCount,
                       provider: provider,
                     ),
                   ),
@@ -461,10 +467,14 @@ class _MindMapNodeWidgetState extends State<MindMapNodeWidget> {
 
 class _NodeQuickActionBar extends StatelessWidget {
   final MindMapNode node;
+  final bool hasChildren;
+  final int childCount;
   final SpaceProvider provider;
 
   const _NodeQuickActionBar({
     required this.node,
+    required this.hasChildren,
+    required this.childCount,
     required this.provider,
   });
 
@@ -548,6 +558,28 @@ class _NodeQuickActionBar extends StatelessWidget {
                   provider.deleteNode(node.id);
                 },
               ),
+            Builder(
+              builder: (menuBtnContext) => _QuickActionIcon(
+                icon: Symbols.more_vert_rounded,
+                tooltip: 'More options',
+                color: colorScheme.onTertiaryContainer,
+                onTap: () {
+                  ZetaHaptics.light();
+                  final box = menuBtnContext.findRenderObject() as RenderBox?;
+                  final pos = box != null
+                      ? box.localToGlobal(box.size.bottomCenter(Offset.zero))
+                      : Offset.zero;
+                  MindMapNodeMenu.showContextMenu(
+                    context: menuBtnContext,
+                    globalPosition: pos,
+                    node: node,
+                    hasChildren: hasChildren,
+                    childCount: childCount,
+                    provider: provider,
+                  );
+                },
+              ),
+            ),
           ],
         ),
       ),
