@@ -975,7 +975,7 @@ class _UpdateActionDock extends StatelessWidget {
         spacing: 12,
         runSpacing: 10,
         children: [
-     
+          const SizedBox(height: 1),
           M3EButton.icon(
             icon: const Icon(Icons.refresh_rounded),
             label: const Text('Check for Updates'),
@@ -983,6 +983,7 @@ class _UpdateActionDock extends StatelessWidget {
             size: M3EButtonSize.md,
             onPressed: onCheckForUpdates,
           ),
+          const SizedBox(height: 1),
         ],
       ),
     );

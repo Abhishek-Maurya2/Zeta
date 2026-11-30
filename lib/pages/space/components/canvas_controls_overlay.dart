@@ -193,10 +193,10 @@ class _VerticalConnectedButtonPair extends StatelessWidget {
     final borderRadius = isTop
         ? const BorderRadius.vertical(
             top: Radius.circular(50),
-            bottom: Radius.circular(5),
+            bottom: Radius.circular(13),
           )
         : const BorderRadius.vertical(
-            top: Radius.circular(5),
+            top: Radius.circular(13),
             bottom: Radius.circular(50),
           );
 
@@ -210,9 +210,9 @@ class _VerticalConnectedButtonPair extends StatelessWidget {
         style: M3EButtonStyle.tonal,
         size: M3EButtonSize.custom(
           width: 45,
-          height: 50,
+          height: 45,
           hPadding: 0,
-          iconSize: 22,
+          iconSize: 25,
           iconGap: 0,
         ),
         enabled: action.enabled,
@@ -228,7 +228,7 @@ class _VerticalConnectedButtonPair extends StatelessWidget {
         ),
         child: Icon(
           action.icon,
-          size: 20,
+          size: 22,
           color: action.enabled
               ? colorScheme.onTertiaryContainer
               : colorScheme.onTertiaryContainer.withValues(alpha: 0.4),

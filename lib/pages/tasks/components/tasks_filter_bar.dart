@@ -355,7 +355,7 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                                       },
                                       actions: [
                                         M3EButtonGroupAction(
-                                          minWidth: 32,
+                                          minWidth: 28,
                                           label: Text(
                                             '${item.count}',
                                             style: textTheme.labelMedium
@@ -389,7 +389,7 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                                               ),
                                         ),
                                         M3EButtonGroupAction(
-                                          minWidth: 32,
+                                          minWidth: 28,
                                           icon: Icon(
                                             Symbols.edit_rounded,
                                             size: 16,
