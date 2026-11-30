@@ -441,7 +441,6 @@ class _UpdateSectionHeader extends StatelessWidget {
             M3ECard(
               variant: M3ECardVariant.filled,
               color: colorScheme.surfaceContainerLowest,
-              border: borderSide,
               borderRadius: const BorderRadius.vertical(
                 top: outerRadius,
                 bottom: innerRadius,
@@ -976,14 +975,7 @@ class _UpdateActionDock extends StatelessWidget {
         spacing: 12,
         runSpacing: 10,
         children: [
-          Text(
-            updateProvider.isUpToDate
-                ? 'All fixes and improvements installed'
-                : 'Check GitHub for the latest release',
-            style: textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
+     
           M3EButton.icon(
             icon: const Icon(Icons.refresh_rounded),
             label: const Text('Check for Updates'),

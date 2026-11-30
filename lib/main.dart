@@ -156,6 +156,9 @@ class _ZetaAppShell extends StatelessWidget {
     );
     final animations = context.select<ThemeProvider, bool>((p) => p.animations);
     final fontScale = context.select<ThemeProvider, String>((p) => p.fontScale);
+    final displayScale = context.select<ThemeProvider, double>(
+      (p) => p.displayScale,
+    );
 
     final headings = context.select<ThemeProvider, RoleTypographyConfig>(
       (p) => p.headingsTypography,
@@ -209,21 +212,51 @@ class _ZetaAppShell extends StatelessWidget {
                   autoOverrideDp: autoOverrideDp,
                 );
                 final baseMediaQuery = MediaQuery.of(context);
+                final effectivePadding = topSafeAreaOverride != null
+                    ? baseMediaQuery.padding.copyWith(top: topSafeAreaOverride)
+                    : baseMediaQuery.padding;
+                final effectiveViewPadding = topSafeAreaOverride != null
+                    ? baseMediaQuery.viewPadding.copyWith(
+                        top: topSafeAreaOverride,
+                      )
+                    : baseMediaQuery.viewPadding;
+
+                Widget scaledChild = child ?? const SizedBox.shrink();
+                MediaQueryData mediaQueryData = baseMediaQuery.copyWith(
+                  textScaler: TextScaler.linear(textScaleFactor),
+                  padding: effectivePadding,
+                  viewPadding: effectiveViewPadding,
+                );
+
+                if (displayScale != 1.0) {
+                  final scaledSize = baseMediaQuery.size / displayScale;
+                  mediaQueryData = mediaQueryData.copyWith(
+                    size: scaledSize,
+                    devicePixelRatio:
+                        baseMediaQuery.devicePixelRatio * displayScale,
+                    padding: effectivePadding / displayScale,
+                    viewPadding: effectiveViewPadding / displayScale,
+                    viewInsets: baseMediaQuery.viewInsets / displayScale,
+                    systemGestureInsets:
+                        baseMediaQuery.systemGestureInsets / displayScale,
+                  );
+                  scaledChild = Align(
+                    alignment: Alignment.topLeft,
+                    child: Transform.scale(
+                      scale: displayScale,
+                      alignment: Alignment.topLeft,
+                      child: SizedBox(
+                        width: scaledSize.width,
+                        height: scaledSize.height,
+                        child: scaledChild,
+                      ),
+                    ),
+                  );
+                }
+
                 final mediaQuery = MediaQuery(
-                  data: baseMediaQuery.copyWith(
-                    textScaler: TextScaler.linear(textScaleFactor),
-                    padding: topSafeAreaOverride != null
-                        ? baseMediaQuery.padding.copyWith(
-                            top: topSafeAreaOverride,
-                          )
-                        : null,
-                    viewPadding: topSafeAreaOverride != null
-                        ? baseMediaQuery.viewPadding.copyWith(
-                            top: topSafeAreaOverride,
-                          )
-                        : null,
-                  ),
-                  child: child ?? const SizedBox.shrink(),
+                  data: mediaQueryData,
+                  child: scaledChild,
                 );
                 return _AuthenticatedProvidersWrapper(child: mediaQuery);
               },

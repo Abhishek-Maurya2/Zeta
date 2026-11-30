@@ -92,6 +92,7 @@ class ThemeProvider extends ChangeNotifier {
   static const String _prefKeyTopSafeAreaMode = 'zeta_top_safe_area_mode';
   static const String _prefKeyCustomTopSafeArea = 'zeta_custom_top_safe_area';
   static const String _prefKeyFontScale = 'zeta_font_scale';
+  static const String _prefKeyDisplayScale = 'zeta_display_scale';
   static const String _prefKeyCornerStyle = 'zeta_corner_style';
   static const String _prefKeyTypographyHeadings = 'zeta_typo_headings';
   static const String _prefKeyTypographyTitles = 'zeta_typo_titles';
@@ -111,6 +112,7 @@ class ThemeProvider extends ChangeNotifier {
     _prefKeyTopSafeAreaMode,
     _prefKeyCustomTopSafeArea,
     _prefKeyFontScale,
+    _prefKeyDisplayScale,
     _prefKeyCornerStyle,
     _prefKeyTypographyHeadings,
     _prefKeyTypographyTitles,
@@ -265,6 +267,17 @@ class ThemeProvider extends ChangeNotifier {
     _fontScale = scale;
     notifyListeners();
     _saveSetting(_prefKeyFontScale, scale);
+  }
+
+  double _displayScale = 1.0; // 0.75 to 1.35
+  double get displayScale => _displayScale;
+
+  void setDisplayScale(double scale) {
+    final clamped = (scale.clamp(0.75, 1.35) * 100).round() / 100.0;
+    if (_displayScale == clamped) return;
+    _displayScale = clamped;
+    notifyListeners();
+    _saveSetting(_prefKeyDisplayScale, clamped);
   }
 
   String _cornerStyle = 'expressive'; // 'sharp', 'classic', 'expressive'
@@ -524,6 +537,9 @@ class ThemeProvider extends ChangeNotifier {
       if (json['fontScale'] is String) {
         setFontScale(json['fontScale'] as String);
       }
+      if (json['displayScale'] is num) {
+        setDisplayScale((json['displayScale'] as num).toDouble());
+      }
       if (json['cornerStyle'] is String) {
         setCornerStyle(json['cornerStyle'] as String);
       }
@@ -578,6 +594,7 @@ class ThemeProvider extends ChangeNotifier {
     _topSafeAreaMode = 'auto';
     _customTopSafeArea = 40;
     _fontScale = 'standard';
+    _displayScale = 1.0;
     _cornerStyle = 'expressive';
     _headingsTypography = RoleTypographyConfig.defaultHeadings;
     _titlesTypography = RoleTypographyConfig.defaultTitles;
@@ -637,6 +654,10 @@ class ThemeProvider extends ChangeNotifier {
         _customTopSafeArea = savedCustomSafeArea.clamp(0, 80);
       }
       _fontScale = prefs.getString(_prefKeyFontScale) ?? _fontScale;
+      final savedDisplayScale = prefs.getDouble(_prefKeyDisplayScale);
+      if (savedDisplayScale != null) {
+        _displayScale = savedDisplayScale.clamp(0.75, 1.35);
+      }
       _cornerStyle = prefs.getString(_prefKeyCornerStyle) ?? _cornerStyle;
 
       final headingsStr = prefs.getString(_prefKeyTypographyHeadings);
