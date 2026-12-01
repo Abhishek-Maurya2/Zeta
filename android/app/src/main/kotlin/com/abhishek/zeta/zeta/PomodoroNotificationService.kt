@@ -146,7 +146,7 @@ class PomodoroNotificationService : Service() {
             return buildApi36ProgressNotification(
                 title = title,
                 subtitle = subtitle,
-                shortPillText = if (isRunning) formattedTime else "Paused",
+                shortPillText = if (isRunning) null else "Paused",
                 isRunning = isRunning,
                 mode = mode,
                 timeLeftSeconds = timeLeftSeconds,
@@ -173,8 +173,15 @@ class PomodoroNotificationService : Service() {
             totalDurationSeconds to elapsedInSession
         }
 
+        val toggleIcon = if (isRunning) {
+            android.R.drawable.ic_media_pause
+        } else {
+            android.R.drawable.ic_media_play
+        }
+
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pomodoro)
+            .setColor(segmentColorForMode(mode))
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(contentIntent)
@@ -186,9 +193,12 @@ class PomodoroNotificationService : Service() {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setProgress(progressMax, progressValue, false)
-            .addAction(0, toggleLabel, toggleActionIntent)
-            .addAction(0, "Skip", skipActionIntent)
-            .addAction(0, "Stop", stopActionIntent)
+            .addAction(toggleIcon, toggleLabel, toggleActionIntent)
+            .addAction(android.R.drawable.ic_media_next, "Skip", skipActionIntent)
+
+        if (!isRunning) {
+            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopActionIntent)
+        }
 
         if (isRunning && timeLeftSeconds > 0) {
             builder
@@ -208,7 +218,7 @@ class PomodoroNotificationService : Service() {
     private fun buildApi36ProgressNotification(
         title: String,
         subtitle: String,
-        shortPillText: String,
+        shortPillText: String?,
         isRunning: Boolean,
         mode: String,
         timeLeftSeconds: Int,
@@ -249,11 +259,27 @@ class PomodoroNotificationService : Service() {
 
         val extras = android.os.Bundle().apply {
             putBoolean("android.requestPromotedOngoing", true)
-            putCharSequence("android.shortCriticalText", shortPillText)
+            if (shortPillText != null) {
+                putCharSequence("android.shortCriticalText", shortPillText)
+            }
         }
+
+        val toggleIcon = android.graphics.drawable.Icon.createWithResource(
+            this,
+            if (isRunning) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+        )
+        val skipIcon = android.graphics.drawable.Icon.createWithResource(
+            this,
+            android.R.drawable.ic_media_next,
+        )
+        val stopIcon = android.graphics.drawable.Icon.createWithResource(
+            this,
+            android.R.drawable.ic_menu_close_clear_cancel,
+        )
 
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pomodoro)
+            .setColor(segmentColorForMode(mode))
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(contentIntent)
@@ -265,9 +291,12 @@ class PomodoroNotificationService : Service() {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(progressStyle)
             .addExtras(extras)
-            .addAction(Notification.Action.Builder(null, toggleLabel, toggleActionIntent).build())
-            .addAction(Notification.Action.Builder(null, "Skip", skipActionIntent).build())
-            .addAction(Notification.Action.Builder(null, "Stop", stopActionIntent).build())
+            .addAction(Notification.Action.Builder(toggleIcon, toggleLabel, toggleActionIntent).build())
+            .addAction(Notification.Action.Builder(skipIcon, "Skip", skipActionIntent).build())
+
+        if (!isRunning) {
+            builder.addAction(Notification.Action.Builder(stopIcon, "Stop", stopActionIntent).build())
+        }
 
         applyPromotedOngoingAndPillText(builder, shortPillText)
 
@@ -290,18 +319,20 @@ class PomodoroNotificationService : Service() {
 
     private fun applyPromotedOngoingAndPillText(
         builder: Notification.Builder,
-        shortPillText: String,
+        shortPillText: String?,
     ) {
         try {
             Notification.Builder::class.java
                 .getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
                 .invoke(builder, true)
         } catch (_: Exception) {}
-        try {
-            Notification.Builder::class.java
-                .getMethod("setShortCriticalText", CharSequence::class.java)
-                .invoke(builder, shortPillText)
-        } catch (_: Exception) {}
+        if (shortPillText != null) {
+            try {
+                Notification.Builder::class.java
+                    .getMethod("setShortCriticalText", CharSequence::class.java)
+                    .invoke(builder, shortPillText)
+            } catch (_: Exception) {}
+        }
     }
 
     private fun segmentColorForMode(mode: String): Int {
