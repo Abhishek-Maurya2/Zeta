@@ -55,6 +55,10 @@ class MainActivity : FlutterFragmentActivity() {
         extractShortcut(intent)
         extractWidgetAction(intent)
         extractPomodoroWidgetAction(intent)
+        val route = intent.getStringExtra(PomodoroNotificationService.EXTRA_POMODORO_ROUTE)
+        if (route != null) {
+            pomodoroNotificationChannel?.invokeMethod("onOpenPomodoro", route)
+        }
         extractPomodoroRoute(intent)
         super.onCreate(savedInstanceState)
         configureDesktopWindowInsets()
@@ -352,6 +356,10 @@ class MainActivity : FlutterFragmentActivity() {
         extractShortcut(intent)
         extractWidgetAction(intent)
         extractPomodoroWidgetAction(intent)
+        val route = intent.getStringExtra(PomodoroNotificationService.EXTRA_POMODORO_ROUTE)
+        if (route != null) {
+            pomodoroNotificationChannel?.invokeMethod("onOpenPomodoro", route)
+        }
         val s = initialShortcut
         if (s != null) {
             channel?.invokeMethod("onShortcut", s)
@@ -412,15 +420,6 @@ class MainActivity : FlutterFragmentActivity() {
     private fun extractPomodoroRoute(intent: Intent?) {
         val route = intent?.getStringExtra(PomodoroNotificationService.EXTRA_POMODORO_ROUTE) ?: return
         initialPomodoroRoute = route
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        val route = intent.getStringExtra(PomodoroNotificationService.EXTRA_POMODORO_ROUTE)
-        if (route != null) {
-            pomodoroNotificationChannel?.invokeMethod("onOpenPomodoro", route)
-        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -521,10 +520,6 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
-                } else {
-                    result.notImplemented()
-                }
-            }
 
         pomodoroNotificationChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,

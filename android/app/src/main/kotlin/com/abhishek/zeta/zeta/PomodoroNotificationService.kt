@@ -229,7 +229,6 @@ class PomodoroNotificationService : Service() {
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(progressStyle)
-            .setRequestPromotedOngoing(true)
             .addAction(Notification.Action.Builder(null, toggleLabel, toggleActionIntent).build())
             .addAction(Notification.Action.Builder(null, "Skip", skipActionIntent).build())
             .addAction(Notification.Action.Builder(null, "Stop", stopActionIntent).build())
