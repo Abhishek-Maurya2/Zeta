@@ -419,28 +419,24 @@ class _UpdateSectionHeader extends StatelessWidget {
       successColors: successColors,
     );
 
-    final borderSide = presentation.accentBorderColor != null
-        ? BorderSide(color: presentation.accentBorderColor!, width: 1)
-        : BorderSide.none;
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final isCompactLayout = constraints.maxWidth < 380;
-        final outerPadding = isCompactLayout ? 18.0 : 22.0;
+        final outerPadding = isCompactLayout ? 18.0 : 24.0;
         final dockHorizontalPadding = isCompactLayout ? 16.0 : 20.0;
         final animDuration =
             reduceMotion ? Duration.zero : M3MotionDuration.medium1;
         const outerRadius = Radius.circular(28);
-        const innerRadius = Radius.circular(6);
+        const innerRadius = Radius.circular(8);
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
           children: [
-            // ── Top Segment: Expressive Identity & Live Status ─────────
+            // ── Top Segment: Expressive Hero Identity & Live Status ────
             M3ECard(
               variant: M3ECardVariant.filled,
-              color: colorScheme.surfaceContainerLowest,
+              color: colorScheme.surfaceContainerLow,
               borderRadius: const BorderRadius.vertical(
                 top: outerRadius,
                 bottom: innerRadius,
@@ -460,7 +456,7 @@ class _UpdateSectionHeader extends StatelessWidget {
               ),
             ),
 
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
 
             // ── Bottom Segment: Connected Action & Progress Dock ─────────
             _UpdateActionDock(
