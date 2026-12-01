@@ -17,6 +17,8 @@ import androidx.core.app.ServiceCompat
 
 class PomodoroNotificationService : Service() {
 
+    private var lastIntent: Intent? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -26,21 +28,29 @@ class PomodoroNotificationService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null || intent.action == ACTION_CANCEL) {
+            lastIntent = null
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
         }
 
-        val isRunning = intent.getBooleanExtra(EXTRA_IS_RUNNING, false)
-        val mode = intent.getStringExtra(EXTRA_MODE) ?: "focus"
-        val modeLabel = intent.getStringExtra(EXTRA_MODE_LABEL) ?: "Focus"
-        val timeLeftSeconds = intent.getIntExtra(EXTRA_TIME_LEFT, 0).coerceAtLeast(0)
-        val totalDurationSeconds = intent.getIntExtra(EXTRA_TOTAL_DURATION, 1).coerceAtLeast(1)
-        val sessionIndex = intent.getIntExtra(EXTRA_SESSION_INDEX, 0).coerceAtLeast(0)
-        val totalSessions = intent.getIntExtra(EXTRA_TOTAL_SESSIONS, 1).coerceAtLeast(1)
-        val progressMode = intent.getStringExtra(EXTRA_PROGRESS_MODE) ?: "session"
-        val queueModes = intent.getStringArrayListExtra(EXTRA_QUEUE_MODES) ?: arrayListOf(mode)
-        val queueDurations = intent.getIntegerArrayListExtra(EXTRA_QUEUE_DURATIONS)
+        val effectiveIntent = if (intent.action == ACTION_REPOST) {
+            lastIntent ?: return START_NOT_STICKY
+        } else {
+            lastIntent = Intent(intent)
+            intent
+        }
+
+        val isRunning = effectiveIntent.getBooleanExtra(EXTRA_IS_RUNNING, false)
+        val mode = effectiveIntent.getStringExtra(EXTRA_MODE) ?: "focus"
+        val modeLabel = effectiveIntent.getStringExtra(EXTRA_MODE_LABEL) ?: "Focus"
+        val timeLeftSeconds = effectiveIntent.getIntExtra(EXTRA_TIME_LEFT, 0).coerceAtLeast(0)
+        val totalDurationSeconds = effectiveIntent.getIntExtra(EXTRA_TOTAL_DURATION, 1).coerceAtLeast(1)
+        val sessionIndex = effectiveIntent.getIntExtra(EXTRA_SESSION_INDEX, 0).coerceAtLeast(0)
+        val totalSessions = effectiveIntent.getIntExtra(EXTRA_TOTAL_SESSIONS, 1).coerceAtLeast(1)
+        val progressMode = effectiveIntent.getStringExtra(EXTRA_PROGRESS_MODE) ?: "session"
+        val queueModes = effectiveIntent.getStringArrayListExtra(EXTRA_QUEUE_MODES) ?: arrayListOf(mode)
+        val queueDurations = effectiveIntent.getIntegerArrayListExtra(EXTRA_QUEUE_DURATIONS)
             ?: arrayListOf(totalDurationSeconds)
 
         val notification = buildNotification(
@@ -78,10 +88,12 @@ class PomodoroNotificationService : Service() {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
                     "Pomodoro Timer",
-                    NotificationManager.IMPORTANCE_LOW,
+                    NotificationManager.IMPORTANCE_DEFAULT,
                 ).apply {
                     description = "Live progress notification for active Pomodoro sessions"
                     setShowBadge(false)
+                    setSound(null, null)
+                    enableVibration(false)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 }
                 manager.createNotificationChannel(channel)
@@ -121,11 +133,20 @@ class PomodoroNotificationService : Service() {
         val toggleActionIntent = controlPendingIntent(REQ_TOGGLE, "toggle")
         val skipActionIntent = controlPendingIntent(REQ_SKIP, "skip")
         val stopActionIntent = controlPendingIntent(REQ_STOP, "stop")
+        val deleteIntent = PendingIntent.getService(
+            this,
+            REQ_REPOST,
+            Intent(this, PomodoroNotificationService::class.java).apply {
+                action = ACTION_REPOST
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
         if (Build.VERSION.SDK_INT >= 36) {
             return buildApi36ProgressNotification(
                 title = title,
                 subtitle = subtitle,
+                shortPillText = if (isRunning) formattedTime else "Paused",
                 isRunning = isRunning,
                 mode = mode,
                 timeLeftSeconds = timeLeftSeconds,
@@ -136,6 +157,7 @@ class PomodoroNotificationService : Service() {
                 queueModes = queueModes,
                 queueDurations = queueDurations,
                 contentIntent = contentIntent,
+                deleteIntent = deleteIntent,
                 toggleLabel = toggleLabel,
                 toggleActionIntent = toggleActionIntent,
                 skipActionIntent = skipActionIntent,
@@ -156,7 +178,9 @@ class PomodoroNotificationService : Service() {
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(contentIntent)
+            .setDeleteIntent(deleteIntent)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -175,13 +199,16 @@ class PomodoroNotificationService : Service() {
             builder.setUsesChronometer(false)
         }
 
-        return builder.build()
+        return builder.build().apply {
+            flags = flags or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR
+        }
     }
 
     @RequiresApi(36)
     private fun buildApi36ProgressNotification(
         title: String,
         subtitle: String,
+        shortPillText: String,
         isRunning: Boolean,
         mode: String,
         timeLeftSeconds: Int,
@@ -192,6 +219,7 @@ class PomodoroNotificationService : Service() {
         queueModes: List<String>,
         queueDurations: List<Int>,
         contentIntent: PendingIntent,
+        deleteIntent: PendingIntent,
         toggleLabel: String,
         toggleActionIntent: PendingIntent,
         skipActionIntent: PendingIntent,
@@ -219,30 +247,61 @@ class PomodoroNotificationService : Service() {
                 .setProgress(elapsedInSession)
         }
 
+        val extras = android.os.Bundle().apply {
+            putBoolean("android.requestPromotedOngoing", true)
+            putCharSequence("android.shortCriticalText", shortPillText)
+        }
+
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pomodoro)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(contentIntent)
+            .setDeleteIntent(deleteIntent)
             .setOngoing(true)
+            .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setCategory(Notification.CATEGORY_PROGRESS)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(progressStyle)
+            .addExtras(extras)
             .addAction(Notification.Action.Builder(null, toggleLabel, toggleActionIntent).build())
             .addAction(Notification.Action.Builder(null, "Skip", skipActionIntent).build())
             .addAction(Notification.Action.Builder(null, "Stop", stopActionIntent).build())
 
+        applyPromotedOngoingAndPillText(builder, shortPillText)
+
         if (isRunning && timeLeftSeconds > 0) {
             builder
+                .setShowWhen(true)
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
                 .setWhen(System.currentTimeMillis() + timeLeftSeconds * 1000L)
         } else {
-            builder.setUsesChronometer(false)
+            builder
+                .setShowWhen(false)
+                .setUsesChronometer(false)
         }
 
-        return builder.build()
+        return builder.build().apply {
+            flags = flags or Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR
+        }
+    }
+
+    private fun applyPromotedOngoingAndPillText(
+        builder: Notification.Builder,
+        shortPillText: String,
+    ) {
+        try {
+            Notification.Builder::class.java
+                .getMethod("setRequestPromotedOngoing", Boolean::class.javaPrimitiveType)
+                .invoke(builder, true)
+        } catch (_: Exception) {}
+        try {
+            Notification.Builder::class.java
+                .getMethod("setShortCriticalText", CharSequence::class.java)
+                .invoke(builder, shortPillText)
+        } catch (_: Exception) {}
     }
 
     private fun segmentColorForMode(mode: String): Int {
@@ -278,9 +337,10 @@ class PomodoroNotificationService : Service() {
     }
 
     companion object {
-        const val CHANNEL_ID = "zeta_pomodoro_progress"
+        const val CHANNEL_ID = "zeta_pomodoro_progress_v2"
         const val NOTIFICATION_ID = 4201
         const val ACTION_CANCEL = "com.abhishek.zeta.POMODORO_CANCEL"
+        const val ACTION_REPOST = "com.abhishek.zeta.POMODORO_REPOST"
         const val ACTION_POMODORO_CONTROL = "com.abhishek.zeta.POMODORO_CONTROL"
         const val EXTRA_CONTROL = "control"
         const val EXTRA_POMODORO_ROUTE = "extra_pomodoro_route"
@@ -300,5 +360,6 @@ class PomodoroNotificationService : Service() {
         private const val REQ_TOGGLE = 101
         private const val REQ_SKIP = 102
         private const val REQ_STOP = 103
+        private const val REQ_REPOST = 104
     }
 }
