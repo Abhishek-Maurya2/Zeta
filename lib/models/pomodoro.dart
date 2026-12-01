@@ -56,6 +56,23 @@ class PomodoroSessionItem {
   });
 }
 
+enum PomodoroNotificationProgressMode {
+  session,
+  queue;
+
+  String toJsonString() => name;
+
+  static PomodoroNotificationProgressMode fromString(String? val) {
+    switch (val) {
+      case 'queue':
+        return PomodoroNotificationProgressMode.queue;
+      case 'session':
+      default:
+        return PomodoroNotificationProgressMode.session;
+    }
+  }
+}
+
 class PomodoroSettings {
   final int focusDuration; // in minutes
   final int shortBreakDuration; // in minutes
@@ -67,6 +84,8 @@ class PomodoroSettings {
   final bool skipBreaks;
   final bool soundNotification;
   final bool toastNotification;
+  final bool progressNotificationEnabled;
+  final PomodoroNotificationProgressMode notificationProgressMode;
   final int dailyGoalMinutes;
   final bool countUp;
 
@@ -86,6 +105,8 @@ class PomodoroSettings {
     this.skipBreaks = false,
     this.soundNotification = true,
     this.toastNotification = true,
+    this.progressNotificationEnabled = true,
+    this.notificationProgressMode = PomodoroNotificationProgressMode.session,
     this.dailyGoalMinutes = 60,
     this.countUp = false,
   });
@@ -101,6 +122,8 @@ class PomodoroSettings {
     bool? skipBreaks,
     bool? soundNotification,
     bool? toastNotification,
+    bool? progressNotificationEnabled,
+    PomodoroNotificationProgressMode? notificationProgressMode,
     int? dailyGoalMinutes,
     bool? countUp,
   }) {
@@ -115,6 +138,10 @@ class PomodoroSettings {
       skipBreaks: skipBreaks ?? this.skipBreaks,
       soundNotification: soundNotification ?? this.soundNotification,
       toastNotification: toastNotification ?? this.toastNotification,
+      progressNotificationEnabled:
+          progressNotificationEnabled ?? this.progressNotificationEnabled,
+      notificationProgressMode:
+          notificationProgressMode ?? this.notificationProgressMode,
       dailyGoalMinutes: dailyGoalMinutes ?? this.dailyGoalMinutes,
       countUp: countUp ?? this.countUp,
     );
@@ -131,6 +158,8 @@ class PomodoroSettings {
     'skipBreaks': skipBreaks,
     'soundNotification': soundNotification,
     'toastNotification': toastNotification,
+    'progressNotificationEnabled': progressNotificationEnabled,
+    'notificationProgressMode': notificationProgressMode.toJsonString(),
     'dailyGoalMinutes': dailyGoalMinutes,
     'countUp': countUp,
   };
@@ -147,6 +176,11 @@ class PomodoroSettings {
       skipBreaks: json['skipBreaks'] as bool? ?? false,
       soundNotification: json['soundNotification'] as bool? ?? true,
       toastNotification: json['toastNotification'] as bool? ?? true,
+      progressNotificationEnabled:
+          json['progressNotificationEnabled'] as bool? ?? true,
+      notificationProgressMode: PomodoroNotificationProgressMode.fromString(
+        json['notificationProgressMode'] as String?,
+      ),
       dailyGoalMinutes:
           json['dailyGoalMinutes'] as int? ??
           json['weekDailyGoalMinutes'] as int? ??

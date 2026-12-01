@@ -1,7 +1,10 @@
 package com.abhishek.zeta.zeta
 
+import android.Manifest
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.hardware.input.InputManager
@@ -14,6 +17,8 @@ import android.view.InputDevice
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.enableEdgeToEdge
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -26,14 +31,21 @@ import java.util.WeakHashMap
 class MainActivity : FlutterFragmentActivity() {
     private val CHANNEL = "zeta/android_shortcuts"
     private val WIDGET_CHANNEL = "zeta/tasks_widget"
+    private val POMODORO_WIDGET_CHANNEL = "zeta/pomodoro_widget"
     private val POMODORO_SOUND_CHANNEL = "zeta/pomodoro_sound"
+    private val POMODORO_NOTIFICATION_CHANNEL = "zeta/pomodoro_notification"
     private val WINDOW_MODE_CHANNEL = "zeta/window_mode"
     private val hookedInsetViews = WeakHashMap<View, Boolean>()
     private val hookedHierarchyGroups = WeakHashMap<ViewGroup, Boolean>()
     private var initialShortcut: String? = null
     private var initialWidgetAction: Map<String, String>? = null
+    private var initialPomodoroWidgetAction: String? = null
+    private var initialPomodoroRoute: String? = null
     private var channel: MethodChannel? = null
     private var widgetChannel: MethodChannel? = null
+    private var pomodoroWidgetChannel: MethodChannel? = null
+    private var pomodoroNotificationChannel: MethodChannel? = null
+    private var pomodoroControlReceiver: BroadcastReceiver? = null
     private var windowModeChannel: MethodChannel? = null
     private var lastReportedTopSafeAreaDp: Double? = null
     private var hasReportedTopSafeArea = false
@@ -42,6 +54,8 @@ class MainActivity : FlutterFragmentActivity() {
         enableEdgeToEdge()
         extractShortcut(intent)
         extractWidgetAction(intent)
+        extractPomodoroWidgetAction(intent)
+        extractPomodoroRoute(intent)
         super.onCreate(savedInstanceState)
         configureDesktopWindowInsets()
         window.decorView.post { refreshDesktopWindowInsets() }
@@ -337,6 +351,7 @@ class MainActivity : FlutterFragmentActivity() {
         setIntent(intent)
         extractShortcut(intent)
         extractWidgetAction(intent)
+        extractPomodoroWidgetAction(intent)
         val s = initialShortcut
         if (s != null) {
             channel?.invokeMethod("onShortcut", s)
@@ -351,6 +366,24 @@ class MainActivity : FlutterFragmentActivity() {
                 override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) = Unit
                 override fun notImplemented() = Unit
             })
+        }
+        val pomodoroAction = initialPomodoroWidgetAction
+        if (pomodoroAction != null && pomodoroWidgetChannel != null) {
+            pomodoroWidgetChannel?.invokeMethod("onPomodoroWidgetAction", pomodoroAction, object : MethodChannel.Result {
+                override fun success(result: Any?) {
+                    if (initialPomodoroWidgetAction == pomodoroAction) initialPomodoroWidgetAction = null
+                }
+
+                override fun error(errorCode: String, errorMessage: String?, errorDetails: Any?) = Unit
+                override fun notImplemented() = Unit
+            })
+        }
+    }
+
+    private fun extractPomodoroWidgetAction(intent: Intent?) {
+        val action = intent?.getStringExtra(PomodoroWidgetContract.EXTRA_ACTION) ?: return
+        if (action.isNotBlank()) {
+            initialPomodoroWidgetAction = action
         }
     }
 
@@ -374,6 +407,20 @@ class MainActivity : FlutterFragmentActivity() {
             "action" to action,
             "taskId" to (intent.getStringExtra(TasksWidgetContract.EXTRA_TASK_ID) ?: ""),
         )
+    }
+
+    private fun extractPomodoroRoute(intent: Intent?) {
+        val route = intent?.getStringExtra(PomodoroNotificationService.EXTRA_POMODORO_ROUTE) ?: return
+        initialPomodoroRoute = route
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val route = intent.getStringExtra(PomodoroNotificationService.EXTRA_POMODORO_ROUTE)
+        if (route != null) {
+            pomodoroNotificationChannel?.invokeMethod("onOpenPomodoro", route)
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -437,6 +484,127 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
 
+        pomodoroWidgetChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, POMODORO_WIDGET_CHANNEL)
+        pomodoroWidgetChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getInitialPomodoroWidgetAction" -> {
+                    result.success(initialPomodoroWidgetAction)
+                    initialPomodoroWidgetAction = null
+                }
+                "updatePomodoroWidget" -> {
+                    val args = call.arguments as? Map<*, *>
+                    if (args == null) {
+                        result.error("invalid_arguments", "Pomodoro widget data is missing", null)
+                    } else {
+                        val prefs = getSharedPreferences(PomodoroWidgetContract.PREFERENCES, MODE_PRIVATE)
+                        prefs.edit()
+                            .putBoolean(PomodoroWidgetContract.KEY_IS_RUNNING, args["isRunning"] as? Boolean ?: false)
+                            .putBoolean(PomodoroWidgetContract.KEY_IS_COUNT_UP, args["isCountUp"] as? Boolean ?: false)
+                            .putInt(PomodoroWidgetContract.KEY_TIME_LEFT_SECONDS, (args["timeLeftSeconds"] as? Number)?.toInt() ?: 1500)
+                            .putInt(PomodoroWidgetContract.KEY_ELAPSED_SECONDS, (args["elapsedSeconds"] as? Number)?.toInt() ?: 0)
+                            .putInt(PomodoroWidgetContract.KEY_TOTAL_DURATION_SECONDS, (args["totalDurationSeconds"] as? Number)?.toInt() ?: 1500)
+                            .putLong(PomodoroWidgetContract.KEY_TARGET_END_EPOCH_MS, (args["targetEndEpochMs"] as? Number)?.toLong() ?: 0L)
+                            .putString(PomodoroWidgetContract.KEY_MODE, args["mode"]?.toString() ?: "focus")
+                            .putString(PomodoroWidgetContract.KEY_MODE_LABEL, args["modeLabel"]?.toString() ?: "Focus")
+                            .putString(PomodoroWidgetContract.KEY_SESSION_TITLE, args["sessionTitle"]?.toString() ?: "")
+                            .putInt(PomodoroWidgetContract.KEY_SURFACE_CONTAINER, (args["surfaceContainer"] as? Number)?.toInt() ?: 0xFFE9F1FA.toInt())
+                            .putInt(PomodoroWidgetContract.KEY_ON_SURFACE, (args["onSurface"] as? Number)?.toInt() ?: 0xFF1D3549.toInt())
+                            .putInt(PomodoroWidgetContract.KEY_PRIMARY_CONTAINER, (args["primaryContainer"] as? Number)?.toInt() ?: 0xFFCDE5FF.toInt())
+                            .putInt(PomodoroWidgetContract.KEY_ON_PRIMARY_CONTAINER, (args["onPrimaryContainer"] as? Number)?.toInt() ?: 0xFF001D36.toInt())
+                            .putInt(PomodoroWidgetContract.KEY_SECONDARY_CONTAINER, (args["secondaryContainer"] as? Number)?.toInt() ?: 0xFFE6DFFF.toInt())
+                            .putInt(PomodoroWidgetContract.KEY_ON_SECONDARY_CONTAINER, (args["onSecondaryContainer"] as? Number)?.toInt() ?: 0xFF211842.toInt())
+                            .apply()
+                        PomodoroWidgetProvider.updateAllWidgets(this)
+                        result.success(null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+                } else {
+                    result.notImplemented()
+                }
+            }
+
+        pomodoroNotificationChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            POMODORO_NOTIFICATION_CHANNEL,
+        )
+        pomodoroNotificationChannel?.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "startOrUpdate" -> {
+                    val args = call.arguments as? Map<*, *>
+                    if (args == null) {
+                        result.error("invalid_arguments", "Pomodoro notification data is missing", null)
+                    } else {
+                        val serviceIntent = Intent(this, PomodoroNotificationService::class.java).apply {
+                            putExtra(PomodoroNotificationService.EXTRA_IS_RUNNING, args["isRunning"] as? Boolean ?: false)
+                            putExtra(PomodoroNotificationService.EXTRA_MODE, args["mode"]?.toString() ?: "focus")
+                            putExtra(PomodoroNotificationService.EXTRA_MODE_LABEL, args["modeLabel"]?.toString() ?: "Focus")
+                            putExtra(PomodoroNotificationService.EXTRA_TIME_LEFT, (args["timeLeftSeconds"] as? Number)?.toInt() ?: 0)
+                            putExtra(PomodoroNotificationService.EXTRA_TOTAL_DURATION, (args["totalDurationSeconds"] as? Number)?.toInt() ?: 1)
+                            putExtra(PomodoroNotificationService.EXTRA_SESSION_INDEX, (args["sessionIndex"] as? Number)?.toInt() ?: 0)
+                            putExtra(PomodoroNotificationService.EXTRA_TOTAL_SESSIONS, (args["totalSessions"] as? Number)?.toInt() ?: 1)
+                            putExtra(PomodoroNotificationService.EXTRA_PROGRESS_MODE, args["progressMode"]?.toString() ?: "session")
+                            val qModes = (args["queueModes"] as? List<*>)?.map { it.toString() } ?: listOf("focus")
+                            val qDurations = (args["queueDurations"] as? List<*>)?.map { (it as? Number)?.toInt() ?: 1 } ?: listOf(1)
+                            putStringArrayListExtra(PomodoroNotificationService.EXTRA_QUEUE_MODES, ArrayList(qModes))
+                            putIntegerArrayListExtra(PomodoroNotificationService.EXTRA_QUEUE_DURATIONS, ArrayList(qDurations))
+                        }
+                        ContextCompat.startForegroundService(this, serviceIntent)
+                        result.success(null)
+                    }
+                }
+                "cancel" -> {
+                    val cancelIntent = Intent(this, PomodoroNotificationService::class.java).apply {
+                        action = PomodoroNotificationService.ACTION_CANCEL
+                    }
+                    startService(cancelIntent)
+                    result.success(null)
+                }
+                "requestNotificationPermission" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val granted = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!granted) {
+                            ActivityCompat.requestPermissions(
+                                this,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                4202,
+                            )
+                        }
+                        result.success(granted)
+                    } else {
+                        result.success(true)
+                    }
+                }
+                "getInitialPomodoroRoute" -> {
+                    val r = initialPomodoroRoute
+                    initialPomodoroRoute = null
+                    result.success(r)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        if (pomodoroControlReceiver == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context?, intent: Intent?) {
+                    val control = intent?.getStringExtra(PomodoroNotificationService.EXTRA_CONTROL) ?: return
+                    pomodoroNotificationChannel?.invokeMethod("onNotificationAction", control)
+                }
+            }
+            pomodoroControlReceiver = receiver
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                IntentFilter(PomodoroNotificationService.ACTION_POMODORO_CONTROL),
+                ContextCompat.RECEIVER_NOT_EXPORTED,
+            )
+        }
+
         windowModeChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, WINDOW_MODE_CHANNEL)
         windowModeChannel?.setMethodCallHandler { call, result ->
             if (call.method == "getTopSafeAreaOverrideDp") {
@@ -456,6 +624,12 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onDestroy() {
         if (activeWidgetChannel == widgetChannel) {
             activeWidgetChannel = null
+        }
+        pomodoroControlReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: Exception) {}
+            pomodoroControlReceiver = null
         }
         super.onDestroy()
     }

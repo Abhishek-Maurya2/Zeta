@@ -2,6 +2,8 @@
 <resources>
     <string name="tasks_widget_name">Zeta Tasks</string>
     <string name="tasks_widget_description">See and complete tasks from your home screen.</string>
+    <string name="pomodoro_widget_name">Zeta Pomodoro</string>
+    <string name="pomodoro_widget_description">Adaptive Material 3 Expressive Pomodoro timer.</string>
     <string name="widget_empty_tasks">No tasks yet</string>
     <string name="shortcut_pomodoro_short">Pomodoro</string>
     <string name="shortcut_pomodoro_long">Pomodoro Timer</string>

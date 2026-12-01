@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart' as riverpod;
 
 import '../services/quick_actions_service.dart';
 import '../services/cross_device_service.dart';
+import '../services/android_pomodoro_widget_service.dart';
 import '../services/android_tasks_widget_service.dart';
 import '../utils/app_snackbar.dart';
 import '../utils/haptics.dart';
@@ -238,6 +239,7 @@ class _AppScaffoldState extends State<AppScaffold>
         );
         WindowsTrayService.instance.init();
         unawaited(AndroidTasksWidgetService.instance.initialize(context));
+        unawaited(AndroidPomodoroWidgetService.instance.initialize(context));
       }
     });
   }
@@ -248,6 +250,7 @@ class _AppScaffoldState extends State<AppScaffold>
     _pomodoroProvider.removeListener(_onPomodoroChanged);
 
     AndroidTasksWidgetService.instance.dispose();
+    AndroidPomodoroWidgetService.instance.dispose();
     _refreshController.dispose();
     _refreshHeightNotifier.dispose();
     _bodyTopOffsetNotifier.dispose();

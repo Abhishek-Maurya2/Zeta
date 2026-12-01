@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/pomodoro_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="4dp">
+
+    <ImageView
+        android:id="@+id/pomodoro_circle_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@string/pomodoro_widget_name"
+        android:scaleType="fitXY"
+        android:src="@drawable/pomodoro_widget_card" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:padding="16dp">
+
+        <!-- Left: Mode pill + Large timer + Session title -->
+        <LinearLayout
+            android:id="@+id/pomodoro_circle_container"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:layout_width="wrap_content"
+                android:layout_height="26dp"
+                android:layout_marginBottom="6dp">
+
+                <ImageView
+                    android:id="@+id/pomodoro_mode_pill_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/pomodoro_widget_pill" />
+
+                <TextView
+                    android:id="@+id/pomodoro_mode_label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:fontFamily="@font/google_sans_flex"
+                    android:paddingHorizontal="12dp"
+                    android:text="Focus"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </FrameLayout>
+
+            <Chronometer
+                android:id="@+id/pomodoro_chronometer"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/google_sans_flex"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:textSize="38sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/pomodoro_time_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="@font/google_sans_flex"
+                android:fontFeatureSettings="tnum"
+                android:includeFontPadding="false"
+                android:text="25:00"
+                android:textSize="38sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/pomodoro_session_title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:fontFamily="@font/google_sans_flex"
+                android:maxLines="1"
+                android:text="Deep Work"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <!-- Right: Expressive action cluster -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <!-- Squircle Play/Pause FAB -->
+            <FrameLayout
+                android:id="@+id/pomodoro_fab_container"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_marginBottom="8dp">
+
+                <ImageView
+                    android:id="@+id/pomodoro_fab_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/pomodoro_widget_fab" />
+
+                <ImageButton
+                    android:id="@+id/pomodoro_btn_play_pause"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@android:color/transparent"
+                    android:contentDescription="Play or Pause"
+                    android:padding="14dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_pomodoro_play" />
+            </FrameLayout>
+
+            <!-- Secondary pill: Skip + Reset -->
+            <FrameLayout
+                android:id="@+id/pomodoro_pill_container"
+                android:layout_width="84dp"
+                android:layout_height="38dp">
+
+                <ImageView
+                    android:id="@+id/pomodoro_pill_bg"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/pomodoro_widget_pill" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="4dp">
+
+                    <ImageButton
+                        android:id="@+id/pomodoro_btn_skip"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="Skip session"
+                        android:padding="8dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_pomodoro_skip" />
+
+                    <ImageButton
+                        android:id="@+id/pomodoro_btn_reset"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="Reset timer"
+                        android:padding="8dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_pomodoro_reset" />
+                </LinearLayout>
+            </FrameLayout>
+        </LinearLayout>
+    </LinearLayout>
+
+</FrameLayout>

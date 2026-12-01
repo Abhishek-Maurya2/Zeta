@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/pomodoro.dart';
 import '../services/pomodoro_alert_service.dart';
+import '../services/pomodoro_notification_service.dart';
 import '../services/preferences_service.dart';
 import '../utils/performance_trace.dart';
 import '../repositories/pomodoro_repository.dart';
@@ -105,6 +106,11 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     final isTest =
         WidgetsBinding.instance.runtimeType.toString().contains('Test');
     if (!isTest) {
+      PomodoroNotificationService.init(
+        onToggle: toggleTimer,
+        onSkip: skipSession,
+        onStop: resetTimer,
+      );
       _subscribeToRealtime();
       _startupSyncTimer = Timer(const Duration(seconds: 6), () {
         if (!_isDisposed) unawaited(syncWithCloud());
@@ -304,6 +310,25 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     tickNotifier.value = _timeLeft;
   }
 
+  void _syncNotification() {
+    if (!_settings.progressNotificationEnabled) {
+      unawaited(PomodoroNotificationService.cancel());
+      return;
+    }
+    unawaited(
+      PomodoroNotificationService.sync(
+        isRunning: _isRunning,
+        mode: mode,
+        timeLeftSeconds: _timeLeft,
+        totalDurationSeconds: _totalDuration,
+        sessionIndex: _activeQueueIndex,
+        totalSessions: _queue.isNotEmpty ? _queue.length : 1,
+        progressMode: _settings.notificationProgressMode,
+        queue: _queue,
+      ),
+    );
+  }
+
   // ─── Timer Controls ────────────────────────────────────────────────────────
   void startTimer() {
     if (_isRunning) return;
@@ -312,6 +337,10 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
     _saveActiveState();
+    if (_settings.progressNotificationEnabled) {
+      unawaited(PomodoroNotificationService.requestPermissionIfNeeded());
+    }
+    _syncNotification();
     notifyListeners();
   }
 
@@ -327,6 +356,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     _timer?.cancel();
     _timer = null;
     _saveActiveState();
+    _syncNotification();
     notifyListeners();
   }
 
@@ -343,6 +373,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     pauseTimer();
     _syncWithCurrentQueueItem();
     _saveActiveState();
+    unawaited(PomodoroNotificationService.cancel());
     notifyListeners();
   }
 
@@ -350,6 +381,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     _recordPartialSessionIfEligible();
     pauseTimer();
     _advanceQueue(userInitiated: true);
+    _syncNotification();
   }
 
   void jumpToSession(int index) {
@@ -361,6 +393,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     _activeQueueIndex = index;
     _syncWithCurrentQueueItem();
     _saveActiveState();
+    _syncNotification();
     notifyListeners();
   }
 
@@ -377,6 +410,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (_timeLeft != remaining) {
         _timeLeft = remaining;
         tickNotifier.value = remaining;
+        _syncNotification();
         // Throttle disk writes to at most every 50 seconds
         if (now.difference(_lastSaveTime).inSeconds >= 50) {
           _lastSaveTime = now;

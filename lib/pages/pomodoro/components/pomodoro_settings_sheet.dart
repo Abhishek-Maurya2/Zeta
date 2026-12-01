@@ -82,7 +82,9 @@ class PomodoroSettingsSheet extends StatelessWidget {
         s.countUp == d.countUp &&
         s.autoStartBreaks == d.autoStartBreaks &&
         s.autoStartFocus == d.autoStartFocus &&
-        s.soundNotification == d.soundNotification;
+        s.soundNotification == d.soundNotification &&
+        s.progressNotificationEnabled == d.progressNotificationEnabled &&
+        s.notificationProgressMode == d.notificationProgressMode;
   }
 
   @override
@@ -324,6 +326,110 @@ class PomodoroSettingsSheet extends StatelessWidget {
                         );
                       },
                     ),
+                },
+              ),
+
+              const SizedBox(height: 12),
+              M3EList(
+                color: colorScheme.surfaceContainerLowest,
+                gap: 3,
+                itemCount: settings.progressNotificationEnabled ? 2 : 1,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return SettingsSwitchTile(
+                      icon: Icons.notifications_active_rounded,
+                      title: 'Progress notification',
+                      subtitle:
+                          'Show live progress bar in Android notifications',
+                      value: settings.progressNotificationEnabled,
+                      selectedIcon: const Icon(Icons.check_rounded),
+                      unselectedIcon: const Icon(Icons.close_rounded),
+                      onChanged: (val) {
+                        ZetaHaptics.light();
+                        provider.updateSettings(
+                          settings.copyWith(progressNotificationEnabled: val),
+                        );
+                      },
+                    );
+                  }
+                  final modeIndex =
+                      settings.notificationProgressMode ==
+                              PomodoroNotificationProgressMode.queue
+                          ? 1
+                          : 0;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.linear_scale_rounded,
+                              size: 22,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Notification progress style',
+                                    style: textTheme.bodyLarge?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: colorScheme.onSurface,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    modeIndex == 0
+                                        ? 'Track current session elapsed time'
+                                        : 'Track full Pomodoro queue segments',
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Center(
+                          child: M3EButtonGroup(
+                            type: M3EButtonGroupType.connected,
+                            size: M3EButtonSize.sm,
+                            selectedIndex: modeIndex,
+                            onSelectedIndexChanged: (idx) {
+                              if (idx == null) return;
+                              ZetaHaptics.selection();
+                              provider.updateSettings(
+                                settings.copyWith(
+                                  notificationProgressMode: idx == 1
+                                      ? PomodoroNotificationProgressMode.queue
+                                      : PomodoroNotificationProgressMode.session,
+                                ),
+                              );
+                            },
+                            actions: const [
+                              M3EButtonGroupAction(
+                                icon: Icon(Icons.timelapse_rounded, size: 18),
+                                label: Text('Current session'),
+                              ),
+                              M3EButtonGroupAction(
+                                icon: Icon(Icons.view_week_rounded, size: 18),
+                                label: Text('Full queue'),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
                 },
               ),
 
