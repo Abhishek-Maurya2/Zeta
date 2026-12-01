@@ -44,6 +44,11 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
             updateAllWidgets(context)
         } else if (action == PomodoroWidgetContract.BROADCAST_WIDGET_CLICK) {
             val widgetAction = intent.getStringExtra(PomodoroWidgetContract.EXTRA_ACTION) ?: return
+            val channel = MainActivity.activePomodoroWidgetChannel
+            if (widgetAction != PomodoroWidgetContract.ACTION_OPEN_POMODORO && channel != null) {
+                channel.invokeMethod("onPomodoroWidgetAction", widgetAction)
+                return
+            }
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra(PomodoroWidgetContract.EXTRA_ACTION, widgetAction)

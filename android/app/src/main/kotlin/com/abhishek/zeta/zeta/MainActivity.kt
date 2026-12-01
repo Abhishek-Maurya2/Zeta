@@ -484,6 +484,7 @@ class MainActivity : FlutterFragmentActivity() {
             }
 
         pomodoroWidgetChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, POMODORO_WIDGET_CHANNEL)
+        activePomodoroWidgetChannel = pomodoroWidgetChannel
         pomodoroWidgetChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "getInitialPomodoroWidgetAction" -> {
@@ -525,6 +526,7 @@ class MainActivity : FlutterFragmentActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             POMODORO_NOTIFICATION_CHANNEL,
         )
+        activePomodoroNotificationChannel = pomodoroNotificationChannel
         pomodoroNotificationChannel?.setMethodCallHandler { call, result ->
             when (call.method) {
                 "startOrUpdate" -> {
@@ -665,5 +667,11 @@ class MainActivity : FlutterFragmentActivity() {
         /** Accessible from [TasksWidgetProvider] to forward toggle actions to Flutter when the engine is live. */
         @Volatile
         internal var activeWidgetChannel: MethodChannel? = null
+
+        @Volatile
+        internal var activePomodoroWidgetChannel: MethodChannel? = null
+
+        @Volatile
+        internal var activePomodoroNotificationChannel: MethodChannel? = null
     }
 }

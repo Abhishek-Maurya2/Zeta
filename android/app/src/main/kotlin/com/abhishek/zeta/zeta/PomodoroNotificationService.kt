@@ -34,6 +34,24 @@ class PomodoroNotificationService : Service() {
             return START_NOT_STICKY
         }
 
+        if (intent.action == ACTION_CONTROL) {
+            val control = intent.getStringExtra(EXTRA_CONTROL)
+            if (control != null) {
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    MainActivity.activePomodoroNotificationChannel?.invokeMethod(
+                        "onNotificationAction",
+                        control,
+                    )
+                }
+                if (control == "stop") {
+                    lastIntent = null
+                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
+            }
+            return START_NOT_STICKY
+        }
+
         val effectiveIntent = if (intent.action == ACTION_REPOST) {
             lastIntent ?: return START_NOT_STICKY
         } else {
@@ -344,11 +362,11 @@ class PomodoroNotificationService : Service() {
     }
 
     private fun controlPendingIntent(requestCode: Int, control: String): PendingIntent {
-        val intent = Intent(ACTION_POMODORO_CONTROL).apply {
-            setPackage(packageName)
+        val intent = Intent(this, PomodoroNotificationService::class.java).apply {
+            action = ACTION_CONTROL
             putExtra(EXTRA_CONTROL, control)
         }
-        return PendingIntent.getBroadcast(
+        return PendingIntent.getService(
             this,
             requestCode,
             intent,
@@ -372,6 +390,7 @@ class PomodoroNotificationService : Service() {
         const val NOTIFICATION_ID = 4201
         const val ACTION_CANCEL = "com.abhishek.zeta.POMODORO_CANCEL"
         const val ACTION_REPOST = "com.abhishek.zeta.POMODORO_REPOST"
+        const val ACTION_CONTROL = "com.abhishek.zeta.POMODORO_CONTROL_SERVICE"
         const val ACTION_POMODORO_CONTROL = "com.abhishek.zeta.POMODORO_CONTROL"
         const val EXTRA_CONTROL = "control"
         const val EXTRA_POMODORO_ROUTE = "extra_pomodoro_route"
