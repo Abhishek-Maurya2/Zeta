@@ -159,13 +159,24 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
         dynamicSchemeVariant: DynamicSchemeVariant.expressive,
       );
 
+      final rowCardColor = systemBrightness == Brightness.dark
+          ? scheme.surfaceContainerHigh
+          : scheme.surfaceContainerLowest;
+
       final payload = <String, Object>{
         'tasks': jsonEncode(taskRows),
         'secondaryContainer': scheme.secondaryContainer.toARGB32(),
         'onSecondaryContainer': scheme.onSecondaryContainer.toARGB32(),
+        'tertiaryContainer': scheme.tertiaryContainer.toARGB32(),
+        'onTertiaryContainer': scheme.onTertiaryContainer.toARGB32(),
+        'surfaceContainer': scheme.surfaceContainer.toARGB32(),
+        'rowCardColor': rowCardColor.toARGB32(),
         'primary': scheme.primary.toARGB32(),
         'onPrimary': scheme.onPrimary.toARGB32(),
+        'primaryContainer': scheme.primaryContainer.toARGB32(),
+        'onPrimaryContainer': scheme.onPrimaryContainer.toARGB32(),
         'onSurface': scheme.onSurface.toARGB32(),
+        'onSurfaceVariant': scheme.onSurfaceVariant.toARGB32(),
       };
       await _channel.invokeMethod<void>('updateWidget', payload);
     } on MissingPluginException {

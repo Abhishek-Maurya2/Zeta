@@ -6,6 +6,7 @@ import 'package:zeta/core/core.dart';
 
 import 'components/top_bar_brand.dart';
 import 'components/top_bar_search.dart';
+import 'components/top_bar_pomodoro_pill.dart';
 import 'components/top_bar_avatar.dart';
 import '../theme/breakpoints.dart';
 
@@ -77,6 +78,7 @@ class TopAppBarWidgetState extends State<TopAppBarWidget> {
               SizedBox(width: isCompact ? 0 : 10),
               TopBarSearch(searchController: _searchController),
               SizedBox(width: isCompact ? 0 : 10),
+              const TopBarPomodoroPill(),
               const TopBarAvatar(),
             ],
           ),

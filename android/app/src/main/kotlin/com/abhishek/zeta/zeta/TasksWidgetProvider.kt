@@ -79,11 +79,10 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 val views = RemoteViews(context.packageName, R.layout.tasks_widget)
                 val palette = widgetPalette(context)
 
-                tintBackground(views, R.id.widget_root, palette.secondaryContainer)
-                views.setTextColor(R.id.widget_title, palette.onSecondaryContainer)
-                views.setTextColor(R.id.widget_empty, palette.onSecondaryContainer)
-                tintBackground(views, R.id.widget_add, palette.primary)
-                views.setInt(R.id.widget_add, "setColorFilter", palette.onPrimary)
+                tintBackground(views, R.id.widget_root, palette.surfaceContainer)
+                views.setTextColor(R.id.widget_empty, palette.onSurfaceVariant)
+                tintBackground(views, R.id.widget_add, palette.primaryContainer)
+                views.setInt(R.id.widget_add, "setColorFilter", palette.onPrimaryContainer)
 
                 val addIntent = widgetActionIntent(context, TasksWidgetContract.ACTION_CREATE)
                 val addPendingIntent = PendingIntent.getActivity(
@@ -149,23 +148,71 @@ class TasksWidgetProvider : AppWidgetProvider() {
 
         internal fun widgetPalette(context: Context): WidgetPalette {
             val prefs = context.getSharedPreferences(TasksWidgetContract.PREFERENCES, Context.MODE_PRIVATE)
+            val isNight = (context.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+
             val fallbackSecondaryContainer = prefs.getInt(
                 TasksWidgetContract.KEY_SECONDARY_CONTAINER,
-                0xFF7D5260.toInt(),
+                if (isNight) 0xFF4A4458.toInt() else 0xFFE8DEF8.toInt(),
             )
             val fallbackOnSecondaryContainer = prefs.getInt(
                 TasksWidgetContract.KEY_ON_SECONDARY_CONTAINER,
-                Color.WHITE,
+                if (isNight) 0xFFE8DEF8.toInt() else 0xFF1D192B.toInt(),
             )
-            val fallbackPrimary = prefs.getInt(TasksWidgetContract.KEY_PRIMARY, 0xFF6750A4.toInt())
-            val fallbackOnPrimary = prefs.getInt(TasksWidgetContract.KEY_ON_PRIMARY, Color.WHITE)
-            val fallbackOnSurface = prefs.getInt(TasksWidgetContract.KEY_ON_SURFACE, Color.WHITE)
+            val fallbackTertiaryContainer = prefs.getInt(
+                TasksWidgetContract.KEY_TERTIARY_CONTAINER,
+                if (isNight) 0xFF3B4D3B.toInt() else 0xFFDCEFD4.toInt(),
+            )
+            val fallbackOnTertiaryContainer = prefs.getInt(
+                TasksWidgetContract.KEY_ON_TERTIARY_CONTAINER,
+                if (isNight) 0xFFDCEFD4.toInt() else 0xFF131F12.toInt(),
+            )
+            val fallbackSurfaceContainer = prefs.getInt(
+                TasksWidgetContract.KEY_SURFACE_CONTAINER,
+                fallbackSecondaryContainer,
+            )
+            val fallbackRowCard = prefs.getInt(
+                TasksWidgetContract.KEY_ROW_CARD,
+                if (isNight) 0xFF2B2930.toInt() else Color.WHITE,
+            )
+            val fallbackPrimary = prefs.getInt(
+                TasksWidgetContract.KEY_PRIMARY,
+                if (isNight) 0xFFD0BCFF.toInt() else 0xFF6750A4.toInt(),
+            )
+            val fallbackOnPrimary = prefs.getInt(
+                TasksWidgetContract.KEY_ON_PRIMARY,
+                if (isNight) 0xFF381E72.toInt() else Color.WHITE,
+            )
+            val fallbackPrimaryContainer = prefs.getInt(
+                TasksWidgetContract.KEY_PRIMARY_CONTAINER,
+                if (isNight) 0xFF4F378B.toInt() else 0xFFEADDFF.toInt(),
+            )
+            val fallbackOnPrimaryContainer = prefs.getInt(
+                TasksWidgetContract.KEY_ON_PRIMARY_CONTAINER,
+                if (isNight) 0xFFEADDFF.toInt() else 0xFF21005D.toInt(),
+            )
+            val fallbackOnSurface = prefs.getInt(
+                TasksWidgetContract.KEY_ON_SURFACE,
+                if (isNight) 0xFFE6E0E9.toInt() else 0xFF1D1B20.toInt(),
+            )
+            val fallbackOnSurfaceVariant = prefs.getInt(
+                TasksWidgetContract.KEY_ON_SURFACE_VARIANT,
+                if (isNight) 0xFFCAC4D0.toInt() else 0xFF49454F.toInt(),
+            )
             return WidgetPalette(
                 secondaryContainer = fallbackSecondaryContainer,
                 onSecondaryContainer = fallbackOnSecondaryContainer,
+                tertiaryContainer = fallbackTertiaryContainer,
+                onTertiaryContainer = fallbackOnTertiaryContainer,
+                surfaceContainer = fallbackSurfaceContainer,
+                rowCard = fallbackRowCard,
                 primary = fallbackPrimary,
                 onPrimary = fallbackOnPrimary,
+                primaryContainer = fallbackPrimaryContainer,
+                onPrimaryContainer = fallbackOnPrimaryContainer,
                 onSurface = fallbackOnSurface,
+                onSurfaceVariant = fallbackOnSurfaceVariant,
             )
         }
 
@@ -179,7 +226,7 @@ class TasksWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun tintBackground(views: RemoteViews, viewId: Int, color: Int) {
+        internal fun tintBackground(views: RemoteViews, viewId: Int, color: Int) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 views.setColorStateList(viewId, "setBackgroundTintList", ColorStateList.valueOf(color))
             } else {
@@ -202,10 +249,14 @@ class TasksWidgetProvider : AppWidgetProvider() {
 internal data class WidgetPalette(
     val secondaryContainer: Int,
     val onSecondaryContainer: Int,
+    val tertiaryContainer: Int,
+    val onTertiaryContainer: Int,
+    val surfaceContainer: Int,
+    val rowCard: Int,
     val primary: Int,
     val onPrimary: Int,
+    val primaryContainer: Int,
+    val onPrimaryContainer: Int,
     val onSurface: Int,
-) {
-    val tertiaryContainer: Int get() = secondaryContainer
-    val onTertiaryContainer: Int get() = onSecondaryContainer
-}
+    val onSurfaceVariant: Int,
+)

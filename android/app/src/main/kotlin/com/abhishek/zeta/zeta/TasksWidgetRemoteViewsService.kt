@@ -32,8 +32,14 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
         val row = rows.getOrNull(position) ?: return null
         val views = RemoteViews(context.packageName, R.layout.tasks_widget_row)
 
+        val hasDue = row.due.isNotBlank()
+        val cardBg = if (hasDue) palette.tertiaryContainer else palette.rowCard
+        val titleColor = if (hasDue) palette.onTertiaryContainer else palette.onSurface
+        val metaColor = if (hasDue) palette.onTertiaryContainer else palette.onSurfaceVariant
+
+        TasksWidgetProvider.tintBackground(views, R.id.widget_task_row, cardBg)
         views.setTextViewText(R.id.widget_task_title, row.title)
-        views.setTextColor(R.id.widget_task_title, palette.onSecondaryContainer)
+        views.setTextColor(R.id.widget_task_title, titleColor)
         if (row.due.isBlank() && row.subtasks.isBlank()) {
             views.setViewVisibility(R.id.widget_meta_container, View.GONE)
         } else {
@@ -42,16 +48,16 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
                 views.setViewVisibility(R.id.widget_due_container, View.GONE)
             } else {
                 views.setTextViewText(R.id.widget_task_due, row.due)
-                views.setTextColor(R.id.widget_task_due, palette.primary)
-                views.setInt(R.id.widget_due_icon, "setColorFilter", palette.primary)
+                views.setTextColor(R.id.widget_task_due, metaColor)
+                views.setInt(R.id.widget_due_icon, "setColorFilter", metaColor)
                 views.setViewVisibility(R.id.widget_due_container, View.VISIBLE)
             }
             if (row.subtasks.isBlank()) {
                 views.setViewVisibility(R.id.widget_subtasks_container, View.GONE)
             } else {
                 views.setTextViewText(R.id.widget_task_subtasks, row.subtasks)
-                views.setTextColor(R.id.widget_task_subtasks, palette.primary)
-                views.setInt(R.id.widget_subtasks_icon, "setColorFilter", palette.primary)
+                views.setTextColor(R.id.widget_task_subtasks, metaColor)
+                views.setInt(R.id.widget_subtasks_icon, "setColorFilter", metaColor)
                 views.setViewVisibility(R.id.widget_subtasks_container, View.VISIBLE)
             }
         }
@@ -64,7 +70,7 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
             views.setViewVisibility(R.id.widget_checkbox_check, View.VISIBLE)
         } else {
             views.setImageViewResource(R.id.widget_checkbox, R.drawable.widget_checkbox_outline)
-            views.setInt(R.id.widget_checkbox, "setColorFilter", palette.onSecondaryContainer)
+            views.setInt(R.id.widget_checkbox, "setColorFilter", metaColor)
             views.setViewVisibility(R.id.widget_checkbox_check, View.GONE)
         }
 
