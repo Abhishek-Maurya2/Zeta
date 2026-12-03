@@ -19,6 +19,7 @@ class PomodoroNotificationService {
   static VoidCallback? _onSkip;
   static VoidCallback? _onStop;
   static VoidCallback? _onOpenPomodoro;
+  static VoidCallback? _onSessionTimeout;
 
   static bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
@@ -29,11 +30,13 @@ class PomodoroNotificationService {
     VoidCallback? onSkip,
     VoidCallback? onStop,
     VoidCallback? onOpenPomodoro,
+    VoidCallback? onSessionTimeout,
   }) {
     _onToggle = onToggle;
     _onSkip = onSkip;
     _onStop = onStop;
     _onOpenPomodoro = onOpenPomodoro;
+    _onSessionTimeout = onSessionTimeout;
 
     if (_initialized || !_isAndroid) return;
     _initialized = true;
@@ -56,6 +59,9 @@ class PomodoroNotificationService {
           break;
         case 'onOpenPomodoro':
           _onOpenPomodoro?.call();
+          break;
+        case 'onSessionTimeout':
+          _onSessionTimeout?.call();
           break;
       }
     });

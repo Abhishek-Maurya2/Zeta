@@ -110,6 +110,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
         onToggle: toggleTimer,
         onSkip: skipSession,
         onStop: resetTimer,
+        onSessionTimeout: _handleBackgroundSessionTimeout,
       );
       _subscribeToRealtime();
       _startupSyncTimer = Timer(const Duration(seconds: 6), () {
@@ -453,6 +454,17 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  void _handleBackgroundSessionTimeout() {
+    if (!_isRunning || _targetEndTime == null) return;
+    final remaining = _targetEndTime!.difference(DateTime.now()).inSeconds;
+    if (remaining <= 1) {
+      _timeLeft = 0;
+      tickNotifier.value = 0;
+      notifyListeners();
+      _onSessionComplete();
+    }
+  }
+
   void _onSessionComplete() {
     pauseTimer();
     unawaited(
@@ -505,6 +517,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (autoStart && !userInitiated) {
       startTimer();
     } else {
+      _syncNotification();
       notifyListeners();
     }
   }

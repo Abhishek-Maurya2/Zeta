@@ -18,6 +18,8 @@ import androidx.core.app.ServiceCompat
 class PomodoroNotificationService : Service() {
 
     private var lastIntent: Intent? = null
+    private val timeoutHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var timeoutRunnable: Runnable? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -26,8 +28,19 @@ class PomodoroNotificationService : Service() {
         ensureChannel()
     }
 
+    override fun onDestroy() {
+        cancelTimeout()
+        super.onDestroy()
+    }
+
+    private fun cancelTimeout() {
+        timeoutRunnable?.let { timeoutHandler.removeCallbacks(it) }
+        timeoutRunnable = null
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null || intent.action == ACTION_CANCEL) {
+            cancelTimeout()
             lastIntent = null
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -37,13 +50,14 @@ class PomodoroNotificationService : Service() {
         if (intent.action == ACTION_CONTROL) {
             val control = intent.getStringExtra(EXTRA_CONTROL)
             if (control != null) {
-                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                timeoutHandler.post {
                     MainActivity.activePomodoroNotificationChannel?.invokeMethod(
                         "onNotificationAction",
                         control,
                     )
                 }
                 if (control == "stop") {
+                    cancelTimeout()
                     lastIntent = null
                     ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -93,6 +107,18 @@ class PomodoroNotificationService : Service() {
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
+        }
+
+        cancelTimeout()
+        if (isRunning && timeLeftSeconds > 0) {
+            val runnable = Runnable {
+                MainActivity.activePomodoroNotificationChannel?.invokeMethod(
+                    "onSessionTimeout",
+                    null,
+                )
+            }
+            timeoutRunnable = runnable
+            timeoutHandler.postDelayed(runnable, timeLeftSeconds * 1000L)
         }
 
         return START_NOT_STICKY
@@ -200,6 +226,7 @@ class PomodoroNotificationService : Service() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pomodoro)
             .setColor(segmentColorForMode(mode))
+            .setColorized(true)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(contentIntent)
@@ -298,6 +325,7 @@ class PomodoroNotificationService : Service() {
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pomodoro)
             .setColor(segmentColorForMode(mode))
+            .setColorized(true)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(contentIntent)
