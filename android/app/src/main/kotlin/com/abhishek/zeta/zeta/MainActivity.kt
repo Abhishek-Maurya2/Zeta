@@ -410,6 +410,24 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     private fun extractWidgetAction(intent: Intent?) {
+        if (intent?.action == android.appwidget.AppWidgetManager.ACTION_APPWIDGET_CONFIGURE) {
+            val appWidgetId = intent.getIntExtra(
+                android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,
+                android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID,
+            )
+            initialWidgetAction = mapOf(
+                "action" to TasksWidgetContract.ACTION_CONFIGURE,
+                "appWidgetId" to appWidgetId.toString(),
+            )
+            setResult(
+                RESULT_CANCELED,
+                Intent().putExtra(
+                    android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    appWidgetId,
+                ),
+            )
+            return
+        }
         val action = intent?.getStringExtra(TasksWidgetContract.EXTRA_ACTION) ?: return
         initialWidgetAction = mapOf(
             "action" to action,
@@ -471,10 +489,33 @@ class MainActivity : FlutterFragmentActivity() {
                             .putInt(TasksWidgetContract.KEY_ON_PRIMARY_CONTAINER, (args["onPrimaryContainer"] as? Number)?.toInt() ?: 0xFF21005D.toInt())
                             .putInt(TasksWidgetContract.KEY_ON_SURFACE, (args["onSurface"] as? Number)?.toInt() ?: 0xFF1D1B20.toInt())
                             .putInt(TasksWidgetContract.KEY_ON_SURFACE_VARIANT, (args["onSurfaceVariant"] as? Number)?.toInt() ?: 0xFF49454F.toInt())
+                            .putInt(TasksWidgetContract.KEY_BG_COLOR, (args["bgColor"] as? Number)?.toInt() ?: (args["rowCardColor"] as? Number)?.toInt() ?: 0xFFFFFFFF.toInt())
+                            .putInt(TasksWidgetContract.KEY_CARD_COLOR, (args["cardColor"] as? Number)?.toInt() ?: (args["surfaceContainer"] as? Number)?.toInt() ?: secContainer)
+                            .putInt(TasksWidgetContract.KEY_CARD_ON_COLOR, (args["cardOnColor"] as? Number)?.toInt() ?: (args["onSurface"] as? Number)?.toInt() ?: 0xFF1D1B20.toInt())
+                            .putInt(TasksWidgetContract.KEY_CARD_META_COLOR, (args["cardMetaColor"] as? Number)?.toInt() ?: (args["onSurfaceVariant"] as? Number)?.toInt() ?: 0xFF49454F.toInt())
+                            .putFloat(TasksWidgetContract.KEY_TITLE_FONT_SIZE, (args["titleFontSizeSp"] as? Number)?.toFloat() ?: 17f)
+                            .putFloat(TasksWidgetContract.KEY_META_FONT_SIZE, (args["metaFontSizeSp"] as? Number)?.toFloat() ?: 15f)
                             .apply()
                         TasksWidgetProvider.refreshAll(this)
                         result.success(null)
                     }
+                }
+                "finishConfigureWidget" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val appWidgetId = (args?.get("appWidgetId") as? Number)?.toInt()
+                        ?: intent?.getIntExtra(
+                            android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,
+                            android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID,
+                        )
+                        ?: android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID
+                    val confirmed = args?.get("confirmed") as? Boolean ?: true
+                    val resultIntent = Intent().putExtra(
+                        android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,
+                        appWidgetId,
+                    )
+                    setResult(if (confirmed) RESULT_OK else RESULT_CANCELED, resultIntent)
+                    result.success(null)
+                    finish()
                 }
                 else -> result.notImplemented()
             }

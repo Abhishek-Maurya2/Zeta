@@ -79,8 +79,9 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 val views = RemoteViews(context.packageName, R.layout.tasks_widget)
                 val palette = widgetPalette(context)
 
-                tintBackground(views, R.id.widget_root, palette.rowCard)
+                tintBackground(views, R.id.widget_root, palette.bgColor)
                 views.setTextColor(R.id.widget_empty, palette.onSurfaceVariant)
+                views.setTextViewTextSize(R.id.widget_empty, android.util.TypedValue.COMPLEX_UNIT_SP, palette.metaFontSizeSp)
                 tintBackground(views, R.id.widget_add, palette.primaryContainer)
                 views.setInt(R.id.widget_add, "setColorFilter", palette.onPrimaryContainer)
 
@@ -200,6 +201,24 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 TasksWidgetContract.KEY_ON_SURFACE_VARIANT,
                 if (isNight) 0xFFCAC4D0.toInt() else 0xFF49454F.toInt(),
             )
+            val fallbackBgColor = prefs.getInt(
+                TasksWidgetContract.KEY_BG_COLOR,
+                fallbackRowCard,
+            )
+            val fallbackCardColor = prefs.getInt(
+                TasksWidgetContract.KEY_CARD_COLOR,
+                fallbackSurfaceContainer,
+            )
+            val fallbackCardOnColor = prefs.getInt(
+                TasksWidgetContract.KEY_CARD_ON_COLOR,
+                fallbackOnSurface,
+            )
+            val fallbackCardMetaColor = prefs.getInt(
+                TasksWidgetContract.KEY_CARD_META_COLOR,
+                fallbackOnSurfaceVariant,
+            )
+            val titleFontSizeSp = prefs.getFloat(TasksWidgetContract.KEY_TITLE_FONT_SIZE, 17f)
+            val metaFontSizeSp = prefs.getFloat(TasksWidgetContract.KEY_META_FONT_SIZE, 15f)
             return WidgetPalette(
                 secondaryContainer = fallbackSecondaryContainer,
                 onSecondaryContainer = fallbackOnSecondaryContainer,
@@ -213,6 +232,12 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 onPrimaryContainer = fallbackOnPrimaryContainer,
                 onSurface = fallbackOnSurface,
                 onSurfaceVariant = fallbackOnSurfaceVariant,
+                bgColor = fallbackBgColor,
+                cardColor = fallbackCardColor,
+                cardOnColor = fallbackCardOnColor,
+                cardMetaColor = fallbackCardMetaColor,
+                titleFontSizeSp = titleFontSizeSp,
+                metaFontSizeSp = metaFontSizeSp,
             )
         }
 
@@ -259,4 +284,10 @@ internal data class WidgetPalette(
     val onPrimaryContainer: Int,
     val onSurface: Int,
     val onSurfaceVariant: Int,
+    val bgColor: Int,
+    val cardColor: Int,
+    val cardOnColor: Int,
+    val cardMetaColor: Int,
+    val titleFontSizeSp: Float,
+    val metaFontSizeSp: Float,
 )

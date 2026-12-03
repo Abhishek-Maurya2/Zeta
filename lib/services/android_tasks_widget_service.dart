@@ -8,9 +8,119 @@ import 'package:provider/provider.dart';
 
 import '../components/task_edit_pane.dart';
 import '../models/task.dart';
+import '../pages/tasks/tasks_widget_customize_page.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/task_provider.dart';
+import '../services/preferences_service.dart';
 import '../utils/task_date_formatter.dart';
+
+enum WidgetPaletteVariant {
+  expressive('Expressive', DynamicSchemeVariant.expressive),
+  vibrant('Vibrant', DynamicSchemeVariant.vibrant),
+  tonalSpot('Tonal', DynamicSchemeVariant.tonalSpot),
+  neutral('Neutral', DynamicSchemeVariant.neutral);
+
+  final String label;
+  final DynamicSchemeVariant schemeVariant;
+  const WidgetPaletteVariant(this.label, this.schemeVariant);
+
+  static WidgetPaletteVariant fromName(String? name) {
+    return WidgetPaletteVariant.values.firstWhere(
+      (v) => v.name == name,
+      orElse: () => WidgetPaletteVariant.expressive,
+    );
+  }
+}
+
+enum WidgetColorRole {
+  surfaceContainerLowest('Lowest'),
+  surfaceContainerLow('Low'),
+  surfaceContainer('Container'),
+  surfaceContainerHigh('High'),
+  primaryContainer('Primary'),
+  secondaryContainer('Secondary'),
+  tertiaryContainer('Tertiary');
+
+  final String label;
+  const WidgetColorRole(this.label);
+
+  static WidgetColorRole fromName(String? name, WidgetColorRole fallback) {
+    return WidgetColorRole.values.firstWhere(
+      (r) => r.name == name,
+      orElse: () => fallback,
+    );
+  }
+
+  (Color bg, Color onBg, Color meta) resolve(ColorScheme scheme) {
+    return switch (this) {
+      WidgetColorRole.surfaceContainerLowest => (
+        scheme.surfaceContainerLowest,
+        scheme.onSurface,
+        scheme.onSurfaceVariant,
+      ),
+      WidgetColorRole.surfaceContainerLow => (
+        scheme.surfaceContainerLow,
+        scheme.onSurface,
+        scheme.onSurfaceVariant,
+      ),
+      WidgetColorRole.surfaceContainer => (
+        scheme.surfaceContainer,
+        scheme.onSurface,
+        scheme.onSurfaceVariant,
+      ),
+      WidgetColorRole.surfaceContainerHigh => (
+        scheme.surfaceContainerHigh,
+        scheme.onSurface,
+        scheme.onSurfaceVariant,
+      ),
+      WidgetColorRole.primaryContainer => (
+        scheme.primaryContainer,
+        scheme.onPrimaryContainer,
+        scheme.onPrimaryContainer,
+      ),
+      WidgetColorRole.secondaryContainer => (
+        scheme.secondaryContainer,
+        scheme.onSecondaryContainer,
+        scheme.onSecondaryContainer,
+      ),
+      WidgetColorRole.tertiaryContainer => (
+        scheme.tertiaryContainer,
+        scheme.onTertiaryContainer,
+        scheme.onTertiaryContainer,
+      ),
+    };
+  }
+}
+
+class TasksWidgetConfig {
+  final WidgetPaletteVariant variant;
+  final double titleFontSizeSp;
+  final WidgetColorRole bgRole;
+  final WidgetColorRole cardRole;
+
+  const TasksWidgetConfig({
+    this.variant = WidgetPaletteVariant.expressive,
+    this.titleFontSizeSp = 17.0,
+    this.bgRole = WidgetColorRole.surfaceContainerLowest,
+    this.cardRole = WidgetColorRole.surfaceContainer,
+  });
+
+  double get metaFontSizeSp => (titleFontSizeSp - 2.0).clamp(11.0, 20.0);
+
+  TasksWidgetConfig copyWith({
+    WidgetPaletteVariant? variant,
+    double? titleFontSizeSp,
+    WidgetColorRole? bgRole,
+    WidgetColorRole? cardRole,
+  }) {
+    return TasksWidgetConfig(
+      variant: variant ?? this.variant,
+      titleFontSizeSp: titleFontSizeSp ?? this.titleFontSizeSp,
+      bgRole: bgRole ?? this.bgRole,
+      cardRole: cardRole ?? this.cardRole,
+    );
+  }
+}
 
 /// Keeps Android's native home-screen widget in sync with Flutter task data.
 class AndroidTasksWidgetService with WidgetsBindingObserver {
@@ -83,6 +193,17 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
 
     final actionName = action['action']?.toString();
     final taskId = action['taskId']?.toString();
+    if (actionName == 'configure') {
+      final appWidgetId = int.tryParse(action['appWidgetId']?.toString() ?? '');
+      await WidgetsBinding.instance.endOfFrame;
+      if (!context.mounted) return;
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => TasksWidgetCustomizePage(appWidgetId: appWidgetId),
+        ),
+      );
+      return;
+    }
     if (actionName == 'toggle' && taskId != null && taskId.isNotEmpty) {
       taskProvider.toggleTask(taskId);
       return;
@@ -105,6 +226,67 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     await WidgetsBinding.instance.endOfFrame;
     if (!context.mounted) return;
     await TaskEditPane.show(context, task: task);
+  }
+
+  static const String _prefVariant = 'tasks_widget_variant';
+  static const String _prefFontSize = 'tasks_widget_font_size';
+  static const String _prefBgRole = 'tasks_widget_bg_role';
+  static const String _prefCardRole = 'tasks_widget_card_role';
+
+  TasksWidgetConfig getConfig() {
+    final prefs = PreferencesService.instance.prefs;
+    return TasksWidgetConfig(
+      variant: WidgetPaletteVariant.fromName(prefs.getString(_prefVariant)),
+      titleFontSizeSp: (prefs.getDouble(_prefFontSize) ?? 17.0).clamp(13.0, 22.0),
+      bgRole: WidgetColorRole.fromName(
+        prefs.getString(_prefBgRole),
+        WidgetColorRole.surfaceContainerLowest,
+      ),
+      cardRole: WidgetColorRole.fromName(
+        prefs.getString(_prefCardRole),
+        WidgetColorRole.surfaceContainer,
+      ),
+    );
+  }
+
+  Future<void> saveConfig(TasksWidgetConfig config) async {
+    final prefs = PreferencesService.instance.prefs;
+    await prefs.setString(_prefVariant, config.variant.name);
+    await prefs.setDouble(_prefFontSize, config.titleFontSizeSp);
+    await prefs.setString(_prefBgRole, config.bgRole.name);
+    await prefs.setString(_prefCardRole, config.cardRole.name);
+    await _publishWidgetState();
+  }
+
+  Future<ColorScheme> buildWidgetColorScheme({
+    required WidgetPaletteVariant variant,
+    required Brightness brightness,
+  }) async {
+    final systemAccentValue = await _readDeviceAccentColor();
+    final seedColor = systemAccentValue != null
+        ? Color(systemAccentValue)
+        : const Color(0xFF6750A4);
+    return ColorScheme.fromSeed(
+      seedColor: seedColor,
+      brightness: brightness,
+      dynamicSchemeVariant: variant.schemeVariant,
+    );
+  }
+
+  Future<void> finishConfigureWidget({
+    int? appWidgetId,
+    bool confirmed = true,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('finishConfigureWidget', {
+        'appWidgetId': ?appWidgetId,
+        'confirmed': confirmed,
+      });
+    } on MissingPluginException {
+      // Ignore outside Android.
+    } on PlatformException {
+      // Ignore if host activity does not support finishConfigureWidget.
+    }
   }
 
   /// Public method to force an immediate widget update (e.g. when theme changes).
@@ -142,25 +324,18 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
         };
       }).toList();
 
-      final systemAccentValue = await _readDeviceAccentColor();
-      if (!context.mounted) return;
-
-      // Always follow the system seed / accent colour (fallback to primary seed if device has none).
-      final seedColor = systemAccentValue != null
-          ? Color(systemAccentValue)
-          : const Color(0xFF6750A4);
-
-      // Follow the system platform brightness (system dark / light mode).
+      final config = getConfig();
       final systemBrightness =
           WidgetsBinding.instance.platformDispatcher.platformBrightness;
-
-      final scheme = ColorScheme.fromSeed(
-        seedColor: seedColor,
+      final scheme = await buildWidgetColorScheme(
+        variant: config.variant,
         brightness: systemBrightness,
-        dynamicSchemeVariant: DynamicSchemeVariant.expressive,
       );
+      if (!context.mounted) return;
 
-      final rowCardColor = scheme.surfaceContainerLowest;
+      final (bgColor, _, _) = config.bgRole.resolve(scheme);
+      final (cardColor, cardOnColor, cardMetaColor) =
+          config.cardRole.resolve(scheme);
 
       final payload = <String, Object>{
         'tasks': jsonEncode(taskRows),
@@ -169,13 +344,19 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
         'tertiaryContainer': scheme.tertiaryContainer.toARGB32(),
         'onTertiaryContainer': scheme.onTertiaryContainer.toARGB32(),
         'surfaceContainer': scheme.surfaceContainer.toARGB32(),
-        'rowCardColor': rowCardColor.toARGB32(),
+        'rowCardColor': scheme.surfaceContainerLowest.toARGB32(),
         'primary': scheme.primary.toARGB32(),
         'onPrimary': scheme.onPrimary.toARGB32(),
         'primaryContainer': scheme.primaryContainer.toARGB32(),
         'onPrimaryContainer': scheme.onPrimaryContainer.toARGB32(),
         'onSurface': scheme.onSurface.toARGB32(),
         'onSurfaceVariant': scheme.onSurfaceVariant.toARGB32(),
+        'bgColor': bgColor.toARGB32(),
+        'cardColor': cardColor.toARGB32(),
+        'cardOnColor': cardOnColor.toARGB32(),
+        'cardMetaColor': cardMetaColor.toARGB32(),
+        'titleFontSizeSp': config.titleFontSizeSp,
+        'metaFontSizeSp': config.metaFontSizeSp,
       };
       await _channel.invokeMethod<void>('updateWidget', payload);
     } on MissingPluginException {

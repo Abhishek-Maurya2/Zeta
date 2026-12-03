@@ -33,13 +33,14 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
         val views = RemoteViews(context.packageName, R.layout.tasks_widget_row)
 
         val isDue = row.isDue
-        val cardBg = if (isDue) palette.tertiaryContainer else palette.surfaceContainer
-        val titleColor = if (isDue) palette.onTertiaryContainer else palette.onSurface
-        val metaColor = if (isDue) palette.onTertiaryContainer else palette.onSurfaceVariant
+        val cardBg = if (isDue) palette.tertiaryContainer else palette.cardColor
+        val titleColor = if (isDue) palette.onTertiaryContainer else palette.cardOnColor
+        val metaColor = if (isDue) palette.onTertiaryContainer else palette.cardMetaColor
 
         TasksWidgetProvider.tintBackground(views, R.id.widget_task_row, cardBg)
         views.setTextViewText(R.id.widget_task_title, row.title)
         views.setTextColor(R.id.widget_task_title, titleColor)
+        views.setTextViewTextSize(R.id.widget_task_title, android.util.TypedValue.COMPLEX_UNIT_SP, palette.titleFontSizeSp)
         if (row.due.isBlank() && row.subtasks.isBlank()) {
             views.setViewVisibility(R.id.widget_meta_container, View.GONE)
         } else {
@@ -49,6 +50,7 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
             } else {
                 views.setTextViewText(R.id.widget_task_due, row.due)
                 views.setTextColor(R.id.widget_task_due, metaColor)
+                views.setTextViewTextSize(R.id.widget_task_due, android.util.TypedValue.COMPLEX_UNIT_SP, palette.metaFontSizeSp)
                 views.setInt(R.id.widget_due_icon, "setColorFilter", metaColor)
                 views.setViewVisibility(R.id.widget_due_container, View.VISIBLE)
             }
@@ -57,6 +59,7 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
             } else {
                 views.setTextViewText(R.id.widget_task_subtasks, row.subtasks)
                 views.setTextColor(R.id.widget_task_subtasks, metaColor)
+                views.setTextViewTextSize(R.id.widget_task_subtasks, android.util.TypedValue.COMPLEX_UNIT_SP, palette.metaFontSizeSp)
                 views.setInt(R.id.widget_subtasks_icon, "setColorFilter", metaColor)
                 views.setViewVisibility(R.id.widget_subtasks_container, View.VISIBLE)
             }
