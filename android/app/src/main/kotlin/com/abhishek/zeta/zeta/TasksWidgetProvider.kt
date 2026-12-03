@@ -79,7 +79,7 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 val views = RemoteViews(context.packageName, R.layout.tasks_widget)
                 val palette = widgetPalette(context)
 
-                tintBackground(views, R.id.widget_root, palette.surfaceContainer)
+                tintBackground(views, R.id.widget_root, palette.rowCard)
                 views.setTextColor(R.id.widget_empty, palette.onSurfaceVariant)
                 tintBackground(views, R.id.widget_add, palette.primaryContainer)
                 views.setInt(R.id.widget_add, "setColorFilter", palette.onPrimaryContainer)
@@ -170,11 +170,11 @@ class TasksWidgetProvider : AppWidgetProvider() {
             )
             val fallbackSurfaceContainer = prefs.getInt(
                 TasksWidgetContract.KEY_SURFACE_CONTAINER,
-                if (isNight) 0xFF0F0D13.toInt() else Color.WHITE,
+                fallbackSecondaryContainer,
             )
             val fallbackRowCard = prefs.getInt(
                 TasksWidgetContract.KEY_ROW_CARD,
-                if (isNight) 0xFF211F26.toInt() else 0xFFF3EDF7.toInt(),
+                if (isNight) 0xFF2B2930.toInt() else Color.WHITE,
             )
             val fallbackPrimary = prefs.getInt(
                 TasksWidgetContract.KEY_PRIMARY,

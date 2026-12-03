@@ -33,7 +33,7 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
         val views = RemoteViews(context.packageName, R.layout.tasks_widget_row)
 
         val isDue = row.isDue
-        val cardBg = if (isDue) palette.tertiaryContainer else palette.rowCard
+        val cardBg = if (isDue) palette.tertiaryContainer else palette.surfaceContainer
         val titleColor = if (isDue) palette.onTertiaryContainer else palette.onSurface
         val metaColor = if (isDue) palette.onTertiaryContainer else palette.onSurfaceVariant
 
