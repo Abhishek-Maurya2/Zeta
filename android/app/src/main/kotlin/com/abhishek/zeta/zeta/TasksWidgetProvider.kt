@@ -170,11 +170,11 @@ class TasksWidgetProvider : AppWidgetProvider() {
             )
             val fallbackSurfaceContainer = prefs.getInt(
                 TasksWidgetContract.KEY_SURFACE_CONTAINER,
-                fallbackSecondaryContainer,
+                if (isNight) 0xFF0F0D13.toInt() else Color.WHITE,
             )
             val fallbackRowCard = prefs.getInt(
                 TasksWidgetContract.KEY_ROW_CARD,
-                if (isNight) 0xFF2B2930.toInt() else Color.WHITE,
+                if (isNight) 0xFF211F26.toInt() else 0xFFF3EDF7.toInt(),
             )
             val fallbackPrimary = prefs.getInt(
                 TasksWidgetContract.KEY_PRIMARY,

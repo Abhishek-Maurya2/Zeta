@@ -160,7 +160,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
         dynamicSchemeVariant: DynamicSchemeVariant.expressive,
       );
 
-      final rowCardColor = scheme.surfaceContainerLowest;
+      final rowCardColor = scheme.surfaceContainer;
 
       final payload = <String, Object>{
         'tasks': jsonEncode(taskRows),
@@ -168,7 +168,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
         'onSecondaryContainer': scheme.onSecondaryContainer.toARGB32(),
         'tertiaryContainer': scheme.tertiaryContainer.toARGB32(),
         'onTertiaryContainer': scheme.onTertiaryContainer.toARGB32(),
-        'surfaceContainer': scheme.surfaceContainer.toARGB32(),
+        'surfaceContainer': scheme.surfaceContainerLowest.toARGB32(),
         'rowCardColor': rowCardColor.toARGB32(),
         'primary': scheme.primary.toARGB32(),
         'onPrimary': scheme.onPrimary.toARGB32(),
