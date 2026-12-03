@@ -23,6 +23,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import io.flutter.embedding.android.FlutterFragmentActivity
+import org.json.JSONObject
 import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -475,8 +476,23 @@ class MainActivity : FlutterFragmentActivity() {
                         val onSecContainer = (args["onSecondaryContainer"] as? Number)?.toInt()
                             ?: (args["onTertiaryContainer"] as? Number)?.toInt()
                             ?: 0xFFFFFFFF.toInt()
-                        prefs.edit()
+                        val pendingCardColor = (args["pendingCardColor"] as? Number)?.toInt()
+                            ?: (args["tertiaryContainer"] as? Number)?.toInt()
+                            ?: 0xFFE8F5E9.toInt()
+                        val pendingCardOnColor = (args["pendingCardOnColor"] as? Number)?.toInt()
+                            ?: (args["onTertiaryContainer"] as? Number)?.toInt()
+                            ?: 0xFF1B1B1F.toInt()
+                        val pendingCardMetaColor = (args["pendingCardMetaColor"] as? Number)?.toInt()
+                            ?: pendingCardOnColor
+                        val fabColor = (args["fabColor"] as? Number)?.toInt()
+                            ?: (args["primaryContainer"] as? Number)?.toInt()
+                            ?: 0xFFEADDFF.toInt()
+                        val fabOnColor = (args["fabOnColor"] as? Number)?.toInt()
+                            ?: (args["onPrimaryContainer"] as? Number)?.toInt()
+                            ?: 0xFF21005D.toInt()
+                        val editor = prefs.edit()
                             .putString(TasksWidgetContract.KEY_TASKS, tasks)
+                            .putString(TasksWidgetContract.KEY_THEME_MODE, args["themeMode"]?.toString() ?: "system")
                             .putInt(TasksWidgetContract.KEY_SECONDARY_CONTAINER, secContainer)
                             .putInt(TasksWidgetContract.KEY_ON_SECONDARY_CONTAINER, onSecContainer)
                             .putInt(TasksWidgetContract.KEY_TERTIARY_CONTAINER, (args["tertiaryContainer"] as? Number)?.toInt() ?: 0xFFE8F5E9.toInt())
@@ -493,9 +509,20 @@ class MainActivity : FlutterFragmentActivity() {
                             .putInt(TasksWidgetContract.KEY_CARD_COLOR, (args["cardColor"] as? Number)?.toInt() ?: (args["surfaceContainer"] as? Number)?.toInt() ?: secContainer)
                             .putInt(TasksWidgetContract.KEY_CARD_ON_COLOR, (args["cardOnColor"] as? Number)?.toInt() ?: (args["onSurface"] as? Number)?.toInt() ?: 0xFF1D1B20.toInt())
                             .putInt(TasksWidgetContract.KEY_CARD_META_COLOR, (args["cardMetaColor"] as? Number)?.toInt() ?: (args["onSurfaceVariant"] as? Number)?.toInt() ?: 0xFF49454F.toInt())
+                            .putInt(TasksWidgetContract.KEY_PENDING_CARD_COLOR, pendingCardColor)
+                            .putInt(TasksWidgetContract.KEY_PENDING_CARD_ON_COLOR, pendingCardOnColor)
+                            .putInt(TasksWidgetContract.KEY_PENDING_CARD_META_COLOR, pendingCardMetaColor)
+                            .putInt(TasksWidgetContract.KEY_FAB_COLOR, fabColor)
+                            .putInt(TasksWidgetContract.KEY_FAB_ON_COLOR, fabOnColor)
                             .putFloat(TasksWidgetContract.KEY_TITLE_FONT_SIZE, (args["titleFontSizeSp"] as? Number)?.toFloat() ?: 17f)
                             .putFloat(TasksWidgetContract.KEY_META_FONT_SIZE, (args["metaFontSizeSp"] as? Number)?.toFloat() ?: 15f)
-                            .apply()
+                        encodePaletteMap(args["light"])?.let {
+                            editor.putString(TasksWidgetContract.KEY_LIGHT_PALETTE_JSON, it)
+                        }
+                        encodePaletteMap(args["dark"])?.let {
+                            editor.putString(TasksWidgetContract.KEY_DARK_PALETTE_JSON, it)
+                        }
+                        editor.apply()
                         TasksWidgetProvider.refreshAll(this)
                         result.success(null)
                     }
@@ -545,7 +572,7 @@ class MainActivity : FlutterFragmentActivity() {
                         result.error("invalid_arguments", "Pomodoro widget data is missing", null)
                     } else {
                         val prefs = getSharedPreferences(PomodoroWidgetContract.PREFERENCES, MODE_PRIVATE)
-                        prefs.edit()
+                        val editor = prefs.edit()
                             .putBoolean(PomodoroWidgetContract.KEY_IS_RUNNING, args["isRunning"] as? Boolean ?: false)
                             .putBoolean(PomodoroWidgetContract.KEY_IS_COUNT_UP, args["isCountUp"] as? Boolean ?: false)
                             .putInt(PomodoroWidgetContract.KEY_TIME_LEFT_SECONDS, (args["timeLeftSeconds"] as? Number)?.toInt() ?: 1500)
@@ -555,13 +582,20 @@ class MainActivity : FlutterFragmentActivity() {
                             .putString(PomodoroWidgetContract.KEY_MODE, args["mode"]?.toString() ?: "focus")
                             .putString(PomodoroWidgetContract.KEY_MODE_LABEL, args["modeLabel"]?.toString() ?: "Focus")
                             .putString(PomodoroWidgetContract.KEY_SESSION_TITLE, args["sessionTitle"]?.toString() ?: "")
+                            .putString(PomodoroWidgetContract.KEY_THEME_MODE, args["themeMode"]?.toString() ?: "system")
                             .putInt(PomodoroWidgetContract.KEY_SURFACE_CONTAINER, (args["surfaceContainer"] as? Number)?.toInt() ?: 0xFFE9F1FA.toInt())
                             .putInt(PomodoroWidgetContract.KEY_ON_SURFACE, (args["onSurface"] as? Number)?.toInt() ?: 0xFF1D3549.toInt())
                             .putInt(PomodoroWidgetContract.KEY_PRIMARY_CONTAINER, (args["primaryContainer"] as? Number)?.toInt() ?: 0xFFCDE5FF.toInt())
                             .putInt(PomodoroWidgetContract.KEY_ON_PRIMARY_CONTAINER, (args["onPrimaryContainer"] as? Number)?.toInt() ?: 0xFF001D36.toInt())
                             .putInt(PomodoroWidgetContract.KEY_SECONDARY_CONTAINER, (args["secondaryContainer"] as? Number)?.toInt() ?: 0xFFE6DFFF.toInt())
                             .putInt(PomodoroWidgetContract.KEY_ON_SECONDARY_CONTAINER, (args["onSecondaryContainer"] as? Number)?.toInt() ?: 0xFF211842.toInt())
-                            .apply()
+                        encodePaletteMap(args["light"])?.let {
+                            editor.putString(PomodoroWidgetContract.KEY_LIGHT_PALETTE_JSON, it)
+                        }
+                        encodePaletteMap(args["dark"])?.let {
+                            editor.putString(PomodoroWidgetContract.KEY_DARK_PALETTE_JSON, it)
+                        }
+                        editor.apply()
                         PomodoroWidgetProvider.updateAllWidgets(this)
                         result.success(null)
                     }
@@ -684,6 +718,17 @@ class MainActivity : FlutterFragmentActivity() {
             pomodoroControlReceiver = null
         }
         super.onDestroy()
+    }
+
+    private fun encodePaletteMap(raw: Any?): String? {
+        val map = raw as? Map<*, *> ?: return null
+        val json = JSONObject()
+        for ((k, v) in map) {
+            val key = k?.toString() ?: continue
+            val value = (v as? Number)?.toInt() ?: continue
+            json.put(key, value)
+        }
+        return json.toString()
     }
 
     private fun playCompletionChime() {

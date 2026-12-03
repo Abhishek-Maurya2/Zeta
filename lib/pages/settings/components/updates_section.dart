@@ -24,39 +24,28 @@ class UpdatesSection extends StatelessWidget {
   static String formatDisplayVersion(String raw) {
     final clean = raw.trim();
     if (clean.isEmpty) return 'v1.0.5';
-    if (clean.contains('+')) {
-      final parts = clean.split('+');
-      final semver = parts[0].startsWith('v') ? parts[0] : 'v${parts[0]}';
-      final build = parts.length > 1 ? parts[1].trim() : '';
-      if (build.isNotEmpty && build != '0') {
-        return '$semver (#$build)';
-      }
-      return semver;
-    }
-    return clean.startsWith('v') ? clean : 'v$clean';
+    final (rawVersion, build) = switch (clean.split('+')) {
+      [final v, final b, ...] => (v, b.trim()),
+      _ => (clean, ''),
+    };
+    final semver = rawVersion.startsWith('v') ? rawVersion : 'v$rawVersion';
+    return build.isNotEmpty && build != '0' ? '$semver (#$build)' : semver;
   }
+
+  static String _assetSize(AppUpdateInfo? info) =>
+      info?.platformAsset?.formattedSize ?? '';
 
   Future<void> _launchUrl(String url) async {
     final uri = Uri.parse(url);
-    try {
-      bool launched = false;
+    for (final mode in const [
+      LaunchMode.externalApplication,
+      LaunchMode.platformDefault,
+    ]) {
       try {
-        launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      } catch (_) {
-        launched = false;
-      }
-      if (!launched) {
-        launched = await launchUrl(uri);
-      }
-      if (!launched) onToast?.call('Could not open link');
-    } catch (_) {
-      try {
-        final fallback = await launchUrl(uri);
-        if (!fallback) onToast?.call('Could not open link');
-      } catch (_) {
-        onToast?.call('Could not open link');
-      }
+        if (await launchUrl(uri, mode: mode)) return;
+      } catch (_) {}
     }
+    onToast?.call('Could not open link');
   }
 
   Future<void> _handleCheckForUpdates(UpdateProvider provider) async {
@@ -134,6 +123,16 @@ class UpdatesSection extends StatelessWidget {
     );
   }
 
+  Future<void> _toggleAutoCheck(UpdateProvider provider, bool next) async {
+    ZetaHaptics.light();
+    await provider.saveSettings(autoCheck: next);
+    onToast?.call(
+      next
+          ? 'Automatic update checks enabled'
+          : 'Automatic update checks disabled',
+    );
+  }
+
   Widget _buildUpdatesList(
     BuildContext context,
     UpdateProvider updateProvider,
@@ -141,7 +140,7 @@ class UpdatesSection extends StatelessWidget {
   ) {
     final isBusy = updateProvider.isDownloading || updateProvider.isChecking;
     final info = updateProvider.updateInfo;
-    final assetSize = info?.platformAsset?.formattedSize ?? '';
+    final assetSize = _assetSize(info);
     final redownloadSubtitle = info != null
         ? 'Reinstall v${info.latestVersion}${assetSize.isNotEmpty ? ' ($assetSize)' : ''} from latest release'
         : 'Fetch and reinstall the latest Zeta package';
@@ -156,31 +155,16 @@ class UpdatesSection extends StatelessWidget {
             _handleRedownloadAndInstall(updateProvider);
           }
         } else if (index == 1) {
-          ZetaHaptics.light();
-          final next = !updateProvider.autoCheck;
-          updateProvider.saveSettings(autoCheck: next);
-          onToast?.call(
-            next
-                ? 'Automatic update checks enabled'
-                : 'Automatic update checks disabled',
-          );
+          _toggleAutoCheck(updateProvider, !updateProvider.autoCheck);
         }
       },
       itemBuilder: (context, index) {
         if (index == 0) {
           return M3EListItem(
-            leading: Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.downloading_rounded,
-                size: 20,
-                color: colorScheme.onPrimaryContainer,
-              ),
+            leading: _LeadingCircleIcon(
+              icon: Icons.downloading_rounded,
+              backgroundColor: colorScheme.primaryContainer,
+              foregroundColor: colorScheme.onPrimaryContainer,
             ),
             headline: 'Redownload & Install',
             supportingText: isBusy
@@ -193,51 +177,22 @@ class UpdatesSection extends StatelessWidget {
                   ? colorScheme.outlineVariant
                   : colorScheme.onSurfaceVariant,
             ),
-            onTap: isBusy
-                ? null
-                : () => _handleRedownloadAndInstall(updateProvider),
           );
         }
 
         return M3EListItem(
-          leading: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: colorScheme.secondaryContainer,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.update_rounded,
-              size: 20,
-              color: colorScheme.onSecondaryContainer,
-            ),
+          leading: _LeadingCircleIcon(
+            icon: Icons.update_rounded,
+            backgroundColor: colorScheme.secondaryContainer,
+            foregroundColor: colorScheme.onSecondaryContainer,
           ),
           headline: 'Check Automatically',
           supportingText: 'Look for new Zeta releases in the background',
-          onTap: () async {
-            ZetaHaptics.light();
-            final next = !updateProvider.autoCheck;
-            await updateProvider.saveSettings(autoCheck: next);
-            onToast?.call(
-              next
-                  ? 'Automatic update checks enabled'
-                  : 'Automatic update checks disabled',
-            );
-          },
           trailing: M3ESwitch(
             value: updateProvider.autoCheck,
             selectedIcon: const Icon(Icons.check_rounded),
             unselectedIcon: const Icon(Icons.close_rounded),
-            onChanged: (val) async {
-              ZetaHaptics.light();
-              await updateProvider.saveSettings(autoCheck: val);
-              onToast?.call(
-                val
-                    ? 'Automatic update checks enabled'
-                    : 'Automatic update checks disabled',
-              );
-            },
+            onChanged: (val) => _toggleAutoCheck(updateProvider, val),
           ),
         );
       },
@@ -311,80 +266,63 @@ class UpdatesSection extends StatelessWidget {
   }
 
   Widget _buildDeveloperSection(ColorScheme colorScheme) {
+    final items = [
+      (
+        leading: CircleAvatar(
+          radius: 20,
+          backgroundColor: colorScheme.primaryContainer,
+          child: ClipOval(
+            child: Image.network(
+              'https://github.com/Abhishek-Maurya2.png',
+              width: 40,
+              height: 40,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) => Text(
+                'AM',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: colorScheme.onPrimaryContainer,
+                ),
+              ),
+            ),
+          ),
+        ),
+        headline: 'Abhishek Maurya',
+        supportingText: 'Creator & Maintainer',
+        url: 'https://github.com/Abhishek-Maurya2',
+      ),
+      (
+        leading: _LeadingCircleIcon(
+          icon: Icons.code_rounded,
+          backgroundColor: colorScheme.surfaceContainerHigh,
+          foregroundColor: colorScheme.primary,
+        ),
+        headline: 'Zeta on GitHub',
+        supportingText: 'Abhishek-Maurya2/Zeta',
+        url: 'https://github.com/Abhishek-Maurya2/Zeta',
+      ),
+    ];
+
     return M3EList(
-      itemCount: 2,
+      itemCount: items.length,
       color: colorScheme.surfaceContainerLowest,
       gap: 3,
       onTap: (index) {
         ZetaHaptics.light();
-        if (index == 0) {
-          _launchUrl('https://github.com/Abhishek-Maurya2');
-        } else {
-          _launchUrl('https://github.com/Abhishek-Maurya2/Zeta');
-        }
+        _launchUrl(items[index].url);
       },
       itemBuilder: (context, index) {
-        if (index == 0) {
-          return M3EListItem(
-            leading: CircleAvatar(
-              radius: 20,
-              backgroundColor: colorScheme.primaryContainer,
-              child: ClipOval(
-                child: Image.network(
-                  'https://github.com/Abhishek-Maurya2.png',
-                  width: 40,
-                  height: 40,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Text(
-                    'AM',
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: colorScheme.onPrimaryContainer,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            headline: 'Abhishek Maurya',
-            supportingText: 'Creator & Maintainer',
-            trailing: Icon(
-              Icons.open_in_new_rounded,
-              size: 18,
-              color: colorScheme.outline,
-            ),
-            onTap: () {
-              ZetaHaptics.light();
-              _launchUrl('https://github.com/Abhishek-Maurya2');
-            },
-          );
-        }
-
+        final item = items[index];
         return M3EListItem(
-          leading: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHigh,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.code_rounded,
-              size: 20,
-              color: colorScheme.primary,
-            ),
-          ),
-          headline: 'Zeta on GitHub',
-          supportingText: 'Abhishek-Maurya2/Zeta',
+          leading: item.leading,
+          headline: item.headline,
+          supportingText: item.supportingText,
           trailing: Icon(
             Icons.open_in_new_rounded,
             size: 18,
             color: colorScheme.outline,
           ),
-          onTap: () {
-            ZetaHaptics.light();
-            _launchUrl('https://github.com/Abhishek-Maurya2/Zeta');
-          },
         );
       },
     );
@@ -461,6 +399,7 @@ class _UpdateSectionHeader extends StatelessWidget {
             // ── Bottom Segment: Connected Action & Progress Dock ─────────
             _UpdateActionDock(
               updateProvider: updateProvider,
+              dockColor: presentation.dockColor,
               reduceMotion: reduceMotion,
               horizontalPadding: dockHorizontalPadding,
               outerRadius: outerRadius,
@@ -495,9 +434,7 @@ class _UpdateIdentityRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final emblem = _UpdateBrandEmblem(
-      status: presentation.status,
-      shapeKind: presentation.emblemShape,
-      containerColor: presentation.emblemContainerColor,
+      presentation: presentation,
       reduceMotion: reduceMotion,
     );
 
@@ -532,33 +469,20 @@ class _UpdateIdentityRow extends StatelessWidget {
 }
 
 class _UpdateBrandEmblem extends StatelessWidget {
-  final UpdateStatus status;
-  final M3EShapeKind shapeKind;
-  final Color containerColor;
+  final _UpdateHeaderPresentation presentation;
   final bool reduceMotion;
 
   const _UpdateBrandEmblem({
-    required this.status,
-    required this.shapeKind,
-    required this.containerColor,
+    required this.presentation,
     required this.reduceMotion,
   });
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final successColors = context.theme.successColors;
-    final showAttentionDot =
-        status == UpdateStatus.updateAvailable ||
-        status == UpdateStatus.downloaded;
-    final badgeColor = status == UpdateStatus.downloaded
-        ? successColors.success
-        : colorScheme.tertiary;
-
     return ExcludeSemantics(
       child: M3EBadge(
-        showDot: showAttentionDot,
-        backgroundColor: badgeColor,
+        showDot: presentation.showAttentionDot,
+        backgroundColor: presentation.attentionBadgeColor,
         offset: const Offset(6, 6),
         child: SizedBox(
           width: 92,
@@ -571,11 +495,13 @@ class _UpdateBrandEmblem extends StatelessWidget {
                 switchInCurve: M3MotionEasing.emphasizedDecelerate,
                 switchOutCurve: M3MotionEasing.emphasizedAccelerate,
                 child: M3EShapeContainer(
-                  key: ValueKey<String>('${status.name}_${shapeKind.name}'),
-                  kind: shapeKind,
+                  key: ValueKey<String>(
+                    '${presentation.status.name}_${presentation.emblemShape.name}',
+                  ),
+                  kind: presentation.emblemShape,
                   width: 92,
                   height: 92,
-                  color: containerColor,
+                  color: presentation.emblemContainerColor,
                 ),
               ),
               const ZetaLogo(
@@ -668,6 +594,7 @@ class _UpdateIdentityDetails extends StatelessWidget {
 
 class _UpdateActionDock extends StatelessWidget {
   final UpdateProvider updateProvider;
+  final Color dockColor;
   final bool reduceMotion;
   final double horizontalPadding;
   final Radius outerRadius;
@@ -677,6 +604,7 @@ class _UpdateActionDock extends StatelessWidget {
 
   const _UpdateActionDock({
     required this.updateProvider,
+    required this.dockColor,
     required this.reduceMotion,
     required this.horizontalPadding,
     required this.outerRadius,
@@ -688,20 +616,8 @@ class _UpdateActionDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final successColors = context.theme.successColors;
     final textTheme = context.textTheme;
     final animDuration = reduceMotion ? Duration.zero : M3MotionDuration.short4;
-
-    final Color dockColor;
-    if (updateProvider.hasError) {
-      dockColor = colorScheme.errorContainer;
-    } else if (updateProvider.isDownloaded) {
-      dockColor = successColors.successContainer.withValues(alpha: 0.45);
-    } else if (updateProvider.isUpdateAvailable) {
-      dockColor = colorScheme.tertiaryContainer.withValues(alpha: 0.50);
-    } else {
-      dockColor = colorScheme.surfaceContainerLowest;
-    }
 
     return AnimatedSize(
       duration: reduceMotion ? Duration.zero : M3MotionDuration.medium2,
@@ -737,252 +653,241 @@ class _UpdateActionDock extends StatelessWidget {
   ) {
     final info = updateProvider.updateInfo;
 
-    if (updateProvider.isDownloading) {
-      final dp = updateProvider.downloadProgress;
-      final progress = dp != null && dp.progress > 0 ? dp.progress : null;
-      final percentText =
-          dp != null ? '${(dp.progress * 100).toStringAsFixed(0)}%' : '…';
+    switch (updateProvider.status) {
+      case UpdateStatus.downloading:
+        final dp = updateProvider.downloadProgress;
+        final progress = dp != null && dp.progress > 0 ? dp.progress : null;
+        final percentText =
+            dp != null ? '${(dp.progress * 100).toStringAsFixed(0)}%' : '…';
 
-      return Column(
-        key: const ValueKey('dock_downloading'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  info != null
-                      ? 'Downloading v${info.latestVersion}'
-                      : 'Downloading package',
-                  style: textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onSurface,
-                    fontWeight: FontWeight.w600,
+        return Column(
+          key: const ValueKey('dock_downloading'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    info != null
+                        ? 'Downloading v${info.latestVersion}'
+                        : 'Downloading package',
+                    style: textTheme.labelLarge?.copyWith(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                percentText,
-                style: textTheme.titleMedium?.copyWith(
-                  color: colorScheme.primary,
-                  fontWeight: FontWeight.w800,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+                const SizedBox(width: 8),
+                Text(
+                  percentText,
+                  style: textTheme.titleMedium?.copyWith(
+                    color: colorScheme.primary,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: M3EShapes.radiusSmall,
-            child: SizedBox(
-              height: 14,
-              child: M3EProgressIndicator.linearWavy(
-                value: progress,
-                color: colorScheme.primary,
-                trackColor: colorScheme.primaryContainer,
-                semanticsLabel: 'Update download progress',
-                semanticsValue: percentText,
+              ],
+            ),
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: M3EShapes.radiusSmall,
+              child: SizedBox(
+                height: 14,
+                child: M3EProgressIndicator.linearWavy(
+                  value: progress,
+                  color: colorScheme.primary,
+                  trackColor: colorScheme.primaryContainer,
+                  semanticsLabel: 'Update download progress',
+                  semanticsValue: percentText,
+                ),
               ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 12,
-            runSpacing: 8,
-            children: [
-              Text(
-                dp != null
-                    ? '${dp.transferredText} • ${dp.speedText}'
-                    : 'Preparing package transfer…',
-                style: textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 8,
+              children: [
+                Text(
+                  dp != null
+                      ? '${dp.transferredText} • ${dp.speedText}'
+                      : 'Preparing package transfer…',
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
+                M3EButton.icon(
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  label: const Text('Cancel'),
+                  style: M3EButtonStyle.tonal,
+                  size: M3EButtonSize.sm.copyWith(height: 48),
+                  onPressed: () {
+                    ZetaHaptics.light();
+                    updateProvider.cancelDownload();
+                  },
+                ),
+              ],
+            ),
+          ],
+        );
+
+      case UpdateStatus.downloaded:
+        return SizedBox(
+          key: const ValueKey('dock_downloaded'),
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              M3EButton.icon(
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Redownload'),
+                style: M3EButtonStyle.outlined,
+                size: M3EButtonSize.md,
+                onPressed: onRedownloadAndInstall,
               ),
               M3EButton.icon(
-                icon: const Icon(Icons.close_rounded, size: 18),
-                label: const Text('Cancel'),
-                style: M3EButtonStyle.tonal,
-                size: M3EButtonSize.sm.copyWith(height: 48),
+                icon: const Icon(Icons.system_update_alt_rounded),
+                label: Text(
+                  info != null
+                      ? 'Install v${info.latestVersion}'
+                      : 'Install Update',
+                ),
+                style: M3EButtonStyle.filled,
+                size: M3EButtonSize.md,
                 onPressed: () {
-                  ZetaHaptics.light();
-                  updateProvider.cancelDownload();
+                  ZetaHaptics.medium();
+                  updateProvider.install();
                 },
               ),
             ],
           ),
-        ],
-      );
-    }
+        );
 
-    if (updateProvider.isDownloaded) {
-      return SizedBox(
-        key: const ValueKey('dock_downloaded'),
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.end,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            M3EButton.icon(
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Redownload'),
-              style: M3EButtonStyle.outlined,
-              size: M3EButtonSize.md,
-              onPressed: onRedownloadAndInstall,
-            ),
-            M3EButton.icon(
-              icon: const Icon(Icons.system_update_alt_rounded),
-              label: Text(
-                info != null
-                    ? 'Install v${info.latestVersion}'
-                    : 'Install Update',
-              ),
-              style: M3EButtonStyle.filled,
-              size: M3EButtonSize.md,
-              onPressed: () {
-                ZetaHaptics.medium();
-                updateProvider.install();
-              },
-            ),
-          ],
-        ),
-      );
-    }
+      case UpdateStatus.updateAvailable when info != null:
+        final assetSize = UpdatesSection._assetSize(info);
+        final sizeSuffix = assetSize.isNotEmpty ? ' ($assetSize)' : '';
 
-    if (updateProvider.isUpdateAvailable && info != null) {
-      final assetSize = info.platformAsset?.formattedSize ?? '';
-      final sizeSuffix = assetSize.isNotEmpty ? ' ($assetSize)' : '';
-
-      return SizedBox(
-        key: const ValueKey('dock_available'),
-        width: double.infinity,
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 12,
-          runSpacing: 10,
-          children: [
-            Text(
-              assetSize.isNotEmpty
-                  ? 'Release package • $assetSize'
-                  : 'New release ready to download',
-              style: textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            M3EButton.icon(
-              icon: const Icon(Icons.download_rounded),
-              label: Text('Update to v${info.latestVersion}$sizeSuffix'),
-              style: M3EButtonStyle.filled,
-              size: M3EButtonSize.md,
-              onPressed: () {
-                ZetaHaptics.medium();
-                updateProvider.startDownload();
-              },
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (updateProvider.isChecking) {
-      return Padding(
-        key: const ValueKey('dock_checking'),
-        padding: const EdgeInsets.symmetric(vertical: 2),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const M3ELoadingIndicator(
-              variant: M3ELoadingIndicatorVariant.contained,
-              size: 40,
-              semanticLabel: 'Checking for updates',
-            ),
-            const SizedBox(width: 14),
-            Flexible(
-              child: Text(
-                'Checking GitHub releases…',
-                style: textTheme.bodyMedium?.copyWith(
+        return SizedBox(
+          key: const ValueKey('dock_available'),
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 10,
+            children: [
+              Text(
+                assetSize.isNotEmpty
+                    ? 'Release package • $assetSize'
+                    : 'New release ready to download',
+                style: textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w500,
                 ),
               ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (updateProvider.hasError) {
-      return Column(
-        key: const ValueKey('dock_error'),
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: Icon(
-                  Icons.error_outline_rounded,
-                  size: 18,
-                  color: colorScheme.onErrorContainer,
-                ),
+              M3EButton.icon(
+                icon: const Icon(Icons.download_rounded),
+                label: Text('Update to v${info.latestVersion}$sizeSuffix'),
+                style: M3EButtonStyle.filled,
+                size: M3EButtonSize.md,
+                onPressed: () {
+                  ZetaHaptics.medium();
+                  updateProvider.startDownload();
+                },
               ),
-              const SizedBox(width: 10),
-              Expanded(
+            ],
+          ),
+        );
+
+      case UpdateStatus.checking:
+        return Padding(
+          key: const ValueKey('dock_checking'),
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const M3ELoadingIndicator(
+                variant: M3ELoadingIndicatorVariant.contained,
+                size: 40,
+                semanticLabel: 'Checking for updates',
+              ),
+              const SizedBox(width: 14),
+              Flexible(
                 child: Text(
-                  updateProvider.errorMessage ?? 'Update check failed',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onErrorContainer,
-                    fontWeight: FontWeight.w600,
+                  'Checking GitHub releases…',
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: AlignmentDirectional.centerEnd,
-            child: M3EButton.icon(
-              icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Try Again'),
-              style: M3EButtonStyle.filled,
-              size: M3EButtonSize.md,
-              onPressed: onCheckForUpdates,
-            ),
-          ),
-        ],
-      );
-    }
+        );
 
-    return SizedBox(
-      key: const ValueKey('dock_idle_or_current'),
-      width: double.infinity,
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 12,
-        runSpacing: 10,
-        children: [
-          const SizedBox(height: 1),
-          M3EButton.icon(
+      case UpdateStatus.error:
+        return Column(
+          key: const ValueKey('dock_error'),
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    Icons.error_outline_rounded,
+                    size: 18,
+                    color: colorScheme.onErrorContainer,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    updateProvider.errorMessage ?? 'Update check failed',
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onErrorContainer,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: M3EButton.icon(
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('Try Again'),
+                style: M3EButtonStyle.filled,
+                size: M3EButtonSize.md,
+                onPressed: onCheckForUpdates,
+              ),
+            ),
+          ],
+        );
+
+      case UpdateStatus.idle:
+      case UpdateStatus.upToDate:
+      case UpdateStatus.updateAvailable:
+        return Center(
+          key: const ValueKey('dock_idle_or_current'),
+          child: M3EButton.icon(
             icon: const Icon(Icons.refresh_rounded),
             label: const Text('Check for Updates'),
             style: M3EButtonStyle.tonal,
             size: M3EButtonSize.md,
             onPressed: onCheckForUpdates,
           ),
-          const SizedBox(height: 1),
-        ],
-      ),
-    );
+        );
+    }
   }
 }
 
@@ -990,7 +895,9 @@ class _UpdateHeaderPresentation {
   final UpdateStatus status;
   final M3EShapeKind emblemShape;
   final Color emblemContainerColor;
-  final Color? accentBorderColor;
+  final Color dockColor;
+  final bool showAttentionDot;
+  final Color attentionBadgeColor;
   final IconData badgeIcon;
   final String badgeLabel;
   final Color badgeBackground;
@@ -1002,7 +909,9 @@ class _UpdateHeaderPresentation {
     required this.status,
     required this.emblemShape,
     required this.emblemContainerColor,
-    this.accentBorderColor,
+    required this.dockColor,
+    this.showAttentionDot = false,
+    this.attentionBadgeColor = Colors.transparent,
     required this.badgeIcon,
     required this.badgeLabel,
     required this.badgeBackground,
@@ -1021,115 +930,110 @@ class _UpdateHeaderPresentation {
         ? 'Last checked ${_formatLastChecked(provider.lastCheckedAt!)}'
         : 'Updates via GitHub Releases';
 
-    if (provider.isDownloading) {
-      final dp = provider.downloadProgress;
-      return _UpdateHeaderPresentation(
-        status: UpdateStatus.downloading,
-        emblemShape: M3EShapeKind.cookie9Sided,
-        emblemContainerColor: colorScheme.primaryContainer,
-        accentBorderColor: colorScheme.primary.withValues(alpha: 0.28),
-        badgeIcon: Icons.downloading_rounded,
-        badgeLabel: 'Downloading',
-        badgeBackground: colorScheme.primaryContainer,
-        badgeForeground: colorScheme.onPrimaryContainer,
-        statusHeadline: info != null
-            ? 'Downloading v${info.latestVersion}'
-            : 'Downloading update',
-        supportingMeta: dp != null
-            ? '${dp.transferredText} • ${dp.speedText}'
-            : 'Preparing package download…',
-      );
-    }
-
-    if (provider.isDownloaded) {
-      return _UpdateHeaderPresentation(
-        status: UpdateStatus.downloaded,
-        emblemShape: M3EShapeKind.flower,
-        emblemContainerColor: successColors.successContainer,
-        accentBorderColor: successColors.success.withValues(alpha: 0.35),
-        badgeIcon: Icons.system_update_alt_rounded,
-        badgeLabel: 'Ready to install',
-        badgeBackground: successColors.successContainer,
-        badgeForeground: successColors.onSuccessContainer,
-        statusHeadline: info != null
-            ? 'v${info.latestVersion} is ready to install'
-            : 'Update ready to install',
-        supportingMeta: 'Package downloaded — launch installer to finish',
-      );
-    }
-
-    if (provider.isUpdateAvailable && info != null) {
-      final assetSize = info.platformAsset?.formattedSize ?? '';
-      return _UpdateHeaderPresentation(
-        status: UpdateStatus.updateAvailable,
-        emblemShape: M3EShapeKind.sunny,
-        emblemContainerColor: colorScheme.tertiaryContainer,
-        accentBorderColor: colorScheme.tertiary.withValues(alpha: 0.35),
-        badgeIcon: Icons.new_releases_rounded,
-        badgeLabel: 'Update available',
-        badgeBackground: colorScheme.tertiaryContainer,
-        badgeForeground: colorScheme.onTertiaryContainer,
-        statusHeadline: 'Version ${info.latestVersion} is available',
-        supportingMeta: assetSize.isNotEmpty
-            ? 'Package size $assetSize • $lastCheckedText'
-            : lastCheckedText,
-      );
-    }
-
-    if (provider.isChecking) {
-      return _UpdateHeaderPresentation(
-        status: UpdateStatus.checking,
-        emblemShape: M3EShapeKind.cookie6Sided,
-        emblemContainerColor: colorScheme.secondaryContainer,
-        badgeIcon: Icons.sync_rounded,
-        badgeLabel: 'Checking',
-        badgeBackground: colorScheme.secondaryContainer,
-        badgeForeground: colorScheme.onSecondaryContainer,
-        statusHeadline: 'Looking for new releases…',
-        supportingMeta: 'Contacting GitHub Releases',
-      );
-    }
-
-    if (provider.hasError) {
-      return _UpdateHeaderPresentation(
-        status: UpdateStatus.error,
-        emblemShape: M3EShapeKind.square,
-        emblemContainerColor: colorScheme.errorContainer,
-        accentBorderColor: colorScheme.error.withValues(alpha: 0.35),
-        badgeIcon: Icons.error_outline_rounded,
-        badgeLabel: 'Check failed',
-        badgeBackground: colorScheme.errorContainer,
-        badgeForeground: colorScheme.onErrorContainer,
-        statusHeadline: 'Couldn’t check for updates',
-        supportingMeta: lastCheckedText,
-      );
-    }
-
-    if (provider.isUpToDate) {
-      return _UpdateHeaderPresentation(
-        status: UpdateStatus.upToDate,
-        emblemShape: M3EShapeKind.clover4Leaf,
-        emblemContainerColor: successColors.successContainer,
-        badgeIcon: Icons.verified_rounded,
-        badgeLabel: 'Up to date',
-        badgeBackground: successColors.successContainer,
-        badgeForeground: successColors.onSuccessContainer,
-        statusHeadline: 'You’re on the latest version',
-        supportingMeta: lastCheckedText,
-      );
-    }
-
-    return _UpdateHeaderPresentation(
-      status: UpdateStatus.idle,
-      emblemShape: M3EShapeKind.cookie4Sided,
-      emblemContainerColor: colorScheme.primaryContainer,
-      badgeIcon: Icons.info_outline_rounded,
-      badgeLabel: 'Ready',
-      badgeBackground: colorScheme.surfaceContainerHigh,
-      badgeForeground: colorScheme.onSurfaceVariant,
-      statusHeadline: 'Software updates & release info',
-      supportingMeta: lastCheckedText,
-    );
+    return switch (provider.status) {
+      UpdateStatus.downloading => () {
+          final dp = provider.downloadProgress;
+          return _UpdateHeaderPresentation(
+            status: UpdateStatus.downloading,
+            emblemShape: M3EShapeKind.cookie9Sided,
+            emblemContainerColor: colorScheme.primaryContainer,
+            dockColor: colorScheme.surfaceContainerLowest,
+            badgeIcon: Icons.downloading_rounded,
+            badgeLabel: 'Downloading',
+            badgeBackground: colorScheme.primaryContainer,
+            badgeForeground: colorScheme.onPrimaryContainer,
+            statusHeadline: info != null
+                ? 'Downloading v${info.latestVersion}'
+                : 'Downloading update',
+            supportingMeta: dp != null
+                ? '${dp.transferredText} • ${dp.speedText}'
+                : 'Preparing package download…',
+          );
+        }(),
+      UpdateStatus.downloaded => _UpdateHeaderPresentation(
+          status: UpdateStatus.downloaded,
+          emblemShape: M3EShapeKind.flower,
+          emblemContainerColor: successColors.successContainer,
+          dockColor: successColors.successContainer.withValues(alpha: 0.45),
+          showAttentionDot: true,
+          attentionBadgeColor: successColors.success,
+          badgeIcon: Icons.system_update_alt_rounded,
+          badgeLabel: 'Ready to install',
+          badgeBackground: successColors.successContainer,
+          badgeForeground: successColors.onSuccessContainer,
+          statusHeadline: info != null
+              ? 'v${info.latestVersion} is ready to install'
+              : 'Update ready to install',
+          supportingMeta: 'Package downloaded — launch installer to finish',
+        ),
+      UpdateStatus.updateAvailable when info != null => () {
+          final assetSize = UpdatesSection._assetSize(info);
+          return _UpdateHeaderPresentation(
+            status: UpdateStatus.updateAvailable,
+            emblemShape: M3EShapeKind.sunny,
+            emblemContainerColor: colorScheme.tertiaryContainer,
+            dockColor: colorScheme.tertiaryContainer.withValues(alpha: 0.50),
+            showAttentionDot: true,
+            attentionBadgeColor: colorScheme.tertiary,
+            badgeIcon: Icons.new_releases_rounded,
+            badgeLabel: 'Update available',
+            badgeBackground: colorScheme.tertiaryContainer,
+            badgeForeground: colorScheme.onTertiaryContainer,
+            statusHeadline: 'Version ${info.latestVersion} is available',
+            supportingMeta: assetSize.isNotEmpty
+                ? 'Package size $assetSize • $lastCheckedText'
+                : lastCheckedText,
+          );
+        }(),
+      UpdateStatus.checking => _UpdateHeaderPresentation(
+          status: UpdateStatus.checking,
+          emblemShape: M3EShapeKind.cookie6Sided,
+          emblemContainerColor: colorScheme.secondaryContainer,
+          dockColor: colorScheme.surfaceContainerLowest,
+          badgeIcon: Icons.sync_rounded,
+          badgeLabel: 'Checking',
+          badgeBackground: colorScheme.secondaryContainer,
+          badgeForeground: colorScheme.onSecondaryContainer,
+          statusHeadline: 'Looking for new releases…',
+          supportingMeta: 'Contacting GitHub Releases',
+        ),
+      UpdateStatus.error => _UpdateHeaderPresentation(
+          status: UpdateStatus.error,
+          emblemShape: M3EShapeKind.square,
+          emblemContainerColor: colorScheme.errorContainer,
+          dockColor: colorScheme.errorContainer,
+          badgeIcon: Icons.error_outline_rounded,
+          badgeLabel: 'Check failed',
+          badgeBackground: colorScheme.errorContainer,
+          badgeForeground: colorScheme.onErrorContainer,
+          statusHeadline: 'Couldn’t check for updates',
+          supportingMeta: lastCheckedText,
+        ),
+      UpdateStatus.upToDate => _UpdateHeaderPresentation(
+          status: UpdateStatus.upToDate,
+          emblemShape: M3EShapeKind.clover4Leaf,
+          emblemContainerColor: successColors.successContainer,
+          dockColor: colorScheme.surfaceContainerLowest,
+          badgeIcon: Icons.verified_rounded,
+          badgeLabel: 'Up to date',
+          badgeBackground: successColors.successContainer,
+          badgeForeground: successColors.onSuccessContainer,
+          statusHeadline: 'You’re on the latest version',
+          supportingMeta: lastCheckedText,
+        ),
+      UpdateStatus.idle || UpdateStatus.updateAvailable => _UpdateHeaderPresentation(
+          status: UpdateStatus.idle,
+          emblemShape: M3EShapeKind.cookie4Sided,
+          emblemContainerColor: colorScheme.primaryContainer,
+          dockColor: colorScheme.surfaceContainerLowest,
+          badgeIcon: Icons.info_outline_rounded,
+          badgeLabel: 'Ready',
+          badgeBackground: colorScheme.surfaceContainerHigh,
+          badgeForeground: colorScheme.onSurfaceVariant,
+          statusHeadline: 'Software updates & release info',
+          supportingMeta: lastCheckedText,
+        ),
+    };
   }
 
   static String _formatLastChecked(DateTime timestamp) {
@@ -1138,6 +1042,31 @@ class _UpdateHeaderPresentation {
     if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
     if (diff.inHours < 24) return '${diff.inHours}h ago';
     return '${diff.inDays}d ago';
+  }
+}
+
+class _LeadingCircleIcon extends StatelessWidget {
+  final IconData icon;
+  final Color backgroundColor;
+  final Color foregroundColor;
+
+  const _LeadingCircleIcon({
+    required this.icon,
+    required this.backgroundColor,
+    required this.foregroundColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        shape: BoxShape.circle,
+      ),
+      child: Icon(icon, size: 20, color: foregroundColor),
+    );
   }
 }
 

@@ -40,6 +40,32 @@ void main() {
       await tester.drag(slider, const Offset(120, 0));
       await tester.pumpAndSettle();
 
+      // Scroll down to Pending Card Colour Role and FAB Colour Role
+      await tester.scrollUntilVisible(
+        find.text('Pending Card Colour Role'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Pending Card Colour Role'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('FAB Colour Role'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('FAB Colour Role'), findsOneWidget);
+
+      // Select Secondary for Pending Card Colour Role and Tertiary for FAB Colour Role
+      final secondaryChips = find.widgetWithText(ChoiceChip, 'Secondary');
+      await tester.ensureVisible(secondaryChips.at(secondaryChips.evaluate().length - 2));
+      await tester.tap(secondaryChips.at(secondaryChips.evaluate().length - 2));
+      await tester.pumpAndSettle();
+
+      final tertiaryChips = find.widgetWithText(ChoiceChip, 'Tertiary');
+      await tester.ensureVisible(tertiaryChips.last);
+      await tester.tap(tertiaryChips.last);
+      await tester.pumpAndSettle();
+
       // Save configuration
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
@@ -47,6 +73,8 @@ void main() {
       final saved = AndroidTasksWidgetService.instance.getConfig();
       expect(saved.variant, WidgetPaletteVariant.vibrant);
       expect(saved.titleFontSizeSp, greaterThan(17.0));
+      expect(saved.pendingCardRole, WidgetColorRole.secondaryContainer);
+      expect(saved.fabRole, WidgetColorRole.tertiaryContainer);
     },
   );
 }

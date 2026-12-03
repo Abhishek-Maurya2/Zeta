@@ -23,6 +23,9 @@ internal object PomodoroWidgetContract {
     const val KEY_ON_SECONDARY_CONTAINER = "on_secondary_container"
     const val KEY_TERTIARY_CONTAINER = "tertiary_container"
     const val KEY_ON_TERTIARY_CONTAINER = "on_tertiary_container"
+    const val KEY_THEME_MODE = "theme_mode"
+    const val KEY_LIGHT_PALETTE_JSON = "light_palette_json"
+    const val KEY_DARK_PALETTE_JSON = "dark_palette_json"
 
     // Intent extras & actions
     const val EXTRA_ACTION = "zeta_pomodoro_widget_action"

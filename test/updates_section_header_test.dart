@@ -162,6 +162,7 @@ Widget _wrapWithHarness(
   Size viewportSize = const Size(700, 900),
   double textScaleFactor = 1.0,
   bool disableAnimations = false,
+  void Function(String)? onToast,
 }) {
   return ChangeNotifierProvider<UpdateProvider>.value(
     value: provider,
@@ -176,7 +177,7 @@ Widget _wrapWithHarness(
         child: Scaffold(
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            child: UpdatesSection(onToast: (_) {}),
+            child: UpdatesSection(onToast: onToast ?? (_) {}),
           ),
         ),
       ),
@@ -397,6 +398,37 @@ void main() {
 
       expect(find.text('Zeta'), findsOneWidget);
       expect(find.text('Update to v1.9.0 (24.0 MB)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'list items trigger redownload once and toggle auto-check cleanly',
+        (tester) async {
+      final toasts = <String>[];
+      final provider = _FakeUpdateProvider()
+        ..configure(
+          status: UpdateStatus.idle,
+          updateInfo: _sampleInfo(),
+        );
+
+      await tester.pumpWidget(
+        _wrapWithHarness(provider, onToast: toasts.add),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Redownload & Install'));
+      await tester.pump();
+      expect(provider.redownloadCalls, 1);
+
+      await tester.tap(find.text('Check Automatically'));
+      await tester.pump();
+      expect(provider.autoCheck, isFalse);
+      expect(toasts.last, 'Automatic update checks disabled');
+
+      await tester.tap(find.byType(M3ESwitch));
+      await tester.pump();
+      expect(provider.autoCheck, isTrue);
+      expect(toasts.last, 'Automatic update checks enabled');
       expect(tester.takeException(), isNull);
     });
   });

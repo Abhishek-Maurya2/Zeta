@@ -20,22 +20,34 @@ class TasksWidgetCustomizePage extends StatefulWidget {
 class _TasksWidgetCustomizePageState extends State<TasksWidgetCustomizePage> {
   late TasksWidgetConfig _config;
   ColorScheme? _previewScheme;
+  Brightness? _lastBrightness;
   bool _saving = false;
 
   @override
   void initState() {
     super.initState();
     _config = AndroidTasksWidgetService.instance.getConfig();
-    _loadPreviewScheme();
   }
 
-  Future<void> _loadPreviewScheme() async {
-    final brightness =
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final brightness = Theme.of(context).brightness;
+    if (_lastBrightness != brightness) {
+      _lastBrightness = brightness;
+      _loadPreviewScheme(brightness: brightness);
+    }
+  }
+
+  Future<void> _loadPreviewScheme({Brightness? brightness}) async {
+    final effectiveBrightness =
+        brightness ??
+        _lastBrightness ??
         WidgetsBinding.instance.platformDispatcher.platformBrightness;
     final scheme = await AndroidTasksWidgetService.instance
         .buildWidgetColorScheme(
           variant: _config.variant,
-          brightness: brightness,
+          brightness: effectiveBrightness,
         );
     if (mounted) {
       setState(() => _previewScheme = scheme);
@@ -153,6 +165,33 @@ class _TasksWidgetCustomizePageState extends State<TasksWidgetCustomizePage> {
               setState(() => _config = _config.copyWith(cardRole: role));
             },
           ),
+          const SizedBox(height: 24),
+          _SectionLabel(
+            title: 'Pending Card Colour Role',
+            textTheme: textTheme,
+          ),
+          const SizedBox(height: 10),
+          _buildColorRoleSelector(
+            scheme: scheme,
+            selected: _config.pendingCardRole,
+            onSelected: (role) {
+              ZetaHaptics.selection();
+              setState(
+                () => _config = _config.copyWith(pendingCardRole: role),
+              );
+            },
+          ),
+          const SizedBox(height: 24),
+          _SectionLabel(title: 'FAB Colour Role', textTheme: textTheme),
+          const SizedBox(height: 10),
+          _buildColorRoleSelector(
+            scheme: scheme,
+            selected: _config.fabRole,
+            onSelected: (role) {
+              ZetaHaptics.selection();
+              setState(() => _config = _config.copyWith(fabRole: role));
+            },
+          ),
         ],
       ),
     );
@@ -163,6 +202,10 @@ class _TasksWidgetCustomizePageState extends State<TasksWidgetCustomizePage> {
     final (cardColor, cardOnColor, cardMetaColor) = _config.cardRole.resolve(
       scheme,
     );
+    final (pendingColor, pendingOnColor, pendingMetaColor) = _config
+        .pendingCardRole
+        .resolve(scheme);
+    final (fabColor, fabOnColor, _) = _config.fabRole.resolve(scheme);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -187,9 +230,9 @@ class _TasksWidgetCustomizePageState extends State<TasksWidgetCustomizePage> {
                     title: 'Review project milestones',
                     dueLabel: 'Today',
                     subtasksLabel: '2/4',
-                    cardColor: scheme.tertiaryContainer,
-                    titleColor: scheme.onTertiaryContainer,
-                    metaColor: scheme.onTertiaryContainer,
+                    cardColor: pendingColor,
+                    titleColor: pendingOnColor,
+                    metaColor: pendingMetaColor,
                     titleFontSize: _config.titleFontSizeSp,
                     metaFontSize: _config.metaFontSizeSp,
                   ),
@@ -225,12 +268,12 @@ class _TasksWidgetCustomizePageState extends State<TasksWidgetCustomizePage> {
                   width: 52,
                   height: 52,
                   decoration: BoxDecoration(
-                    color: scheme.primaryContainer,
+                    color: fabColor,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Icon(
                     Icons.add_rounded,
-                    color: scheme.onPrimaryContainer,
+                    color: fabOnColor,
                     size: 26,
                   ),
                 ),

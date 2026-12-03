@@ -13,6 +13,7 @@ import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
+import org.json.JSONObject
 
 class TasksWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(
@@ -82,8 +83,8 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 tintBackground(views, R.id.widget_root, palette.bgColor)
                 views.setTextColor(R.id.widget_empty, palette.onSurfaceVariant)
                 views.setTextViewTextSize(R.id.widget_empty, android.util.TypedValue.COMPLEX_UNIT_SP, palette.metaFontSizeSp)
-                tintBackground(views, R.id.widget_add, palette.primaryContainer)
-                views.setInt(R.id.widget_add, "setColorFilter", palette.onPrimaryContainer)
+                tintBackground(views, R.id.widget_add, palette.fabColor)
+                views.setInt(R.id.widget_add, "setColorFilter", palette.fabOnColor)
 
                 val addIntent = widgetActionIntent(context, TasksWidgetContract.ACTION_CREATE)
                 val addPendingIntent = PendingIntent.getActivity(
@@ -152,70 +153,131 @@ class TasksWidgetProvider : AppWidgetProvider() {
             val isNight = (context.resources.configuration.uiMode and
                 android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val useDark = when (prefs.getString(TasksWidgetContract.KEY_THEME_MODE, "system")) {
+                "dark" -> true
+                "light" -> false
+                else -> isNight
+            }
+            val paletteJsonKey = if (useDark) {
+                TasksWidgetContract.KEY_DARK_PALETTE_JSON
+            } else {
+                TasksWidgetContract.KEY_LIGHT_PALETTE_JSON
+            }
+            val paletteJson = prefs.getString(paletteJsonKey, null)?.let { raw ->
+                runCatching { JSONObject(raw) }.getOrNull()
+            }
 
-            val fallbackSecondaryContainer = prefs.getInt(
+            fun resolveColor(jsonKey: String, prefKey: String, defaultColor: Int): Int {
+                if (paletteJson != null && paletteJson.has(jsonKey)) {
+                    return paletteJson.optInt(jsonKey, defaultColor)
+                }
+                return prefs.getInt(prefKey, defaultColor)
+            }
+
+            val fallbackSecondaryContainer = resolveColor(
+                "secondaryContainer",
                 TasksWidgetContract.KEY_SECONDARY_CONTAINER,
-                if (isNight) 0xFF4A4458.toInt() else 0xFFE8DEF8.toInt(),
+                if (useDark) 0xFF4A4458.toInt() else 0xFFE8DEF8.toInt(),
             )
-            val fallbackOnSecondaryContainer = prefs.getInt(
+            val fallbackOnSecondaryContainer = resolveColor(
+                "onSecondaryContainer",
                 TasksWidgetContract.KEY_ON_SECONDARY_CONTAINER,
-                if (isNight) 0xFFE8DEF8.toInt() else 0xFF1D192B.toInt(),
+                if (useDark) 0xFFE8DEF8.toInt() else 0xFF1D192B.toInt(),
             )
-            val fallbackTertiaryContainer = prefs.getInt(
+            val fallbackTertiaryContainer = resolveColor(
+                "tertiaryContainer",
                 TasksWidgetContract.KEY_TERTIARY_CONTAINER,
-                if (isNight) 0xFF3B4D3B.toInt() else 0xFFDCEFD4.toInt(),
+                if (useDark) 0xFF3B4D3B.toInt() else 0xFFDCEFD4.toInt(),
             )
-            val fallbackOnTertiaryContainer = prefs.getInt(
+            val fallbackOnTertiaryContainer = resolveColor(
+                "onTertiaryContainer",
                 TasksWidgetContract.KEY_ON_TERTIARY_CONTAINER,
-                if (isNight) 0xFFDCEFD4.toInt() else 0xFF131F12.toInt(),
+                if (useDark) 0xFFDCEFD4.toInt() else 0xFF131F12.toInt(),
             )
-            val fallbackSurfaceContainer = prefs.getInt(
+            val fallbackSurfaceContainer = resolveColor(
+                "surfaceContainer",
                 TasksWidgetContract.KEY_SURFACE_CONTAINER,
                 fallbackSecondaryContainer,
             )
-            val fallbackRowCard = prefs.getInt(
+            val fallbackRowCard = resolveColor(
+                "rowCardColor",
                 TasksWidgetContract.KEY_ROW_CARD,
-                if (isNight) 0xFF2B2930.toInt() else Color.WHITE,
+                if (useDark) 0xFF2B2930.toInt() else Color.WHITE,
             )
-            val fallbackPrimary = prefs.getInt(
+            val fallbackPrimary = resolveColor(
+                "primary",
                 TasksWidgetContract.KEY_PRIMARY,
-                if (isNight) 0xFFD0BCFF.toInt() else 0xFF6750A4.toInt(),
+                if (useDark) 0xFFD0BCFF.toInt() else 0xFF6750A4.toInt(),
             )
-            val fallbackOnPrimary = prefs.getInt(
+            val fallbackOnPrimary = resolveColor(
+                "onPrimary",
                 TasksWidgetContract.KEY_ON_PRIMARY,
-                if (isNight) 0xFF381E72.toInt() else Color.WHITE,
+                if (useDark) 0xFF381E72.toInt() else Color.WHITE,
             )
-            val fallbackPrimaryContainer = prefs.getInt(
+            val fallbackPrimaryContainer = resolveColor(
+                "primaryContainer",
                 TasksWidgetContract.KEY_PRIMARY_CONTAINER,
-                if (isNight) 0xFF4F378B.toInt() else 0xFFEADDFF.toInt(),
+                if (useDark) 0xFF4F378B.toInt() else 0xFFEADDFF.toInt(),
             )
-            val fallbackOnPrimaryContainer = prefs.getInt(
+            val fallbackOnPrimaryContainer = resolveColor(
+                "onPrimaryContainer",
                 TasksWidgetContract.KEY_ON_PRIMARY_CONTAINER,
-                if (isNight) 0xFFEADDFF.toInt() else 0xFF21005D.toInt(),
+                if (useDark) 0xFFEADDFF.toInt() else 0xFF21005D.toInt(),
             )
-            val fallbackOnSurface = prefs.getInt(
+            val fallbackOnSurface = resolveColor(
+                "onSurface",
                 TasksWidgetContract.KEY_ON_SURFACE,
-                if (isNight) 0xFFE6E0E9.toInt() else 0xFF1D1B20.toInt(),
+                if (useDark) 0xFFE6E0E9.toInt() else 0xFF1D1B20.toInt(),
             )
-            val fallbackOnSurfaceVariant = prefs.getInt(
+            val fallbackOnSurfaceVariant = resolveColor(
+                "onSurfaceVariant",
                 TasksWidgetContract.KEY_ON_SURFACE_VARIANT,
-                if (isNight) 0xFFCAC4D0.toInt() else 0xFF49454F.toInt(),
+                if (useDark) 0xFFCAC4D0.toInt() else 0xFF49454F.toInt(),
             )
-            val fallbackBgColor = prefs.getInt(
+            val fallbackBgColor = resolveColor(
+                "bgColor",
                 TasksWidgetContract.KEY_BG_COLOR,
                 fallbackRowCard,
             )
-            val fallbackCardColor = prefs.getInt(
+            val fallbackCardColor = resolveColor(
+                "cardColor",
                 TasksWidgetContract.KEY_CARD_COLOR,
                 fallbackSurfaceContainer,
             )
-            val fallbackCardOnColor = prefs.getInt(
+            val fallbackCardOnColor = resolveColor(
+                "cardOnColor",
                 TasksWidgetContract.KEY_CARD_ON_COLOR,
                 fallbackOnSurface,
             )
-            val fallbackCardMetaColor = prefs.getInt(
+            val fallbackCardMetaColor = resolveColor(
+                "cardMetaColor",
                 TasksWidgetContract.KEY_CARD_META_COLOR,
                 fallbackOnSurfaceVariant,
+            )
+            val fallbackPendingCardColor = resolveColor(
+                "pendingCardColor",
+                TasksWidgetContract.KEY_PENDING_CARD_COLOR,
+                fallbackTertiaryContainer,
+            )
+            val fallbackPendingCardOnColor = resolveColor(
+                "pendingCardOnColor",
+                TasksWidgetContract.KEY_PENDING_CARD_ON_COLOR,
+                fallbackOnTertiaryContainer,
+            )
+            val fallbackPendingCardMetaColor = resolveColor(
+                "pendingCardMetaColor",
+                TasksWidgetContract.KEY_PENDING_CARD_META_COLOR,
+                fallbackPendingCardOnColor,
+            )
+            val fallbackFabColor = resolveColor(
+                "fabColor",
+                TasksWidgetContract.KEY_FAB_COLOR,
+                fallbackPrimaryContainer,
+            )
+            val fallbackFabOnColor = resolveColor(
+                "fabOnColor",
+                TasksWidgetContract.KEY_FAB_ON_COLOR,
+                fallbackOnPrimaryContainer,
             )
             val titleFontSizeSp = prefs.getFloat(TasksWidgetContract.KEY_TITLE_FONT_SIZE, 17f)
             val metaFontSizeSp = prefs.getFloat(TasksWidgetContract.KEY_META_FONT_SIZE, 15f)
@@ -236,6 +298,11 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 cardColor = fallbackCardColor,
                 cardOnColor = fallbackCardOnColor,
                 cardMetaColor = fallbackCardMetaColor,
+                pendingCardColor = fallbackPendingCardColor,
+                pendingCardOnColor = fallbackPendingCardOnColor,
+                pendingCardMetaColor = fallbackPendingCardMetaColor,
+                fabColor = fallbackFabColor,
+                fabOnColor = fallbackFabOnColor,
                 titleFontSizeSp = titleFontSizeSp,
                 metaFontSizeSp = metaFontSizeSp,
             )
@@ -288,6 +355,11 @@ internal data class WidgetPalette(
     val cardColor: Int,
     val cardOnColor: Int,
     val cardMetaColor: Int,
+    val pendingCardColor: Int,
+    val pendingCardOnColor: Int,
+    val pendingCardMetaColor: Int,
+    val fabColor: Int,
+    val fabOnColor: Int,
     val titleFontSizeSp: Float,
     val metaFontSizeSp: Float,
 )

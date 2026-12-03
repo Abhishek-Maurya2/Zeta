@@ -11,6 +11,7 @@ import '../models/task.dart';
 import '../pages/tasks/tasks_widget_customize_page.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/task_provider.dart';
+import '../providers/theme_provider.dart';
 import '../services/preferences_service.dart';
 import '../utils/task_date_formatter.dart';
 
@@ -97,12 +98,16 @@ class TasksWidgetConfig {
   final double titleFontSizeSp;
   final WidgetColorRole bgRole;
   final WidgetColorRole cardRole;
+  final WidgetColorRole pendingCardRole;
+  final WidgetColorRole fabRole;
 
   const TasksWidgetConfig({
     this.variant = WidgetPaletteVariant.expressive,
     this.titleFontSizeSp = 17.0,
     this.bgRole = WidgetColorRole.surfaceContainerLowest,
     this.cardRole = WidgetColorRole.surfaceContainer,
+    this.pendingCardRole = WidgetColorRole.tertiaryContainer,
+    this.fabRole = WidgetColorRole.primaryContainer,
   });
 
   double get metaFontSizeSp => (titleFontSizeSp - 2.0).clamp(11.0, 20.0);
@@ -112,12 +117,16 @@ class TasksWidgetConfig {
     double? titleFontSizeSp,
     WidgetColorRole? bgRole,
     WidgetColorRole? cardRole,
+    WidgetColorRole? pendingCardRole,
+    WidgetColorRole? fabRole,
   }) {
     return TasksWidgetConfig(
       variant: variant ?? this.variant,
       titleFontSizeSp: titleFontSizeSp ?? this.titleFontSizeSp,
       bgRole: bgRole ?? this.bgRole,
       cardRole: cardRole ?? this.cardRole,
+      pendingCardRole: pendingCardRole ?? this.pendingCardRole,
+      fabRole: fabRole ?? this.fabRole,
     );
   }
 }
@@ -132,6 +141,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
 
   BuildContext? _context;
   TaskProvider? _taskProvider;
+  ThemeProvider? _themeProvider;
   bool _initialized = false;
   bool _publishing = false;
   bool _publishAgain = false;
@@ -141,11 +151,23 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
 
     _context = context;
     _taskProvider = context.read<TaskProvider>();
+    ThemeProvider? themeProvider;
+    try {
+      themeProvider = context.read<ThemeProvider>();
+    } on ProviderNotFoundException {
+      themeProvider = null;
+    }
     if (!_initialized) {
       _initialized = true;
       _taskProvider!.addListener(_onProviderChanged);
+      _themeProvider = themeProvider;
+      _themeProvider?.addListener(_onThemeChanged);
       _channel.setMethodCallHandler(_handleNativeCall);
       WidgetsBinding.instance.addObserver(this);
+    } else if (!identical(_themeProvider, themeProvider)) {
+      _themeProvider?.removeListener(_onThemeChanged);
+      _themeProvider = themeProvider;
+      _themeProvider?.addListener(_onThemeChanged);
     }
 
     unawaited(_publishWidgetState());
@@ -176,6 +198,10 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     _debounceTimer = Timer(const Duration(milliseconds: 1500), () {
       unawaited(_publishWidgetState());
     });
+  }
+
+  void _onThemeChanged() {
+    unawaited(_publishWidgetState());
   }
 
   @override
@@ -232,6 +258,8 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
   static const String _prefFontSize = 'tasks_widget_font_size';
   static const String _prefBgRole = 'tasks_widget_bg_role';
   static const String _prefCardRole = 'tasks_widget_card_role';
+  static const String _prefPendingCardRole = 'tasks_widget_pending_card_role';
+  static const String _prefFabRole = 'tasks_widget_fab_role';
 
   TasksWidgetConfig getConfig() {
     final prefs = PreferencesService.instance.prefs;
@@ -246,6 +274,14 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
         prefs.getString(_prefCardRole),
         WidgetColorRole.surfaceContainer,
       ),
+      pendingCardRole: WidgetColorRole.fromName(
+        prefs.getString(_prefPendingCardRole),
+        WidgetColorRole.tertiaryContainer,
+      ),
+      fabRole: WidgetColorRole.fromName(
+        prefs.getString(_prefFabRole),
+        WidgetColorRole.primaryContainer,
+      ),
     );
   }
 
@@ -255,6 +291,8 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     await prefs.setDouble(_prefFontSize, config.titleFontSizeSp);
     await prefs.setString(_prefBgRole, config.bgRole.name);
     await prefs.setString(_prefCardRole, config.cardRole.name);
+    await prefs.setString(_prefPendingCardRole, config.pendingCardRole.name);
+    await prefs.setString(_prefFabRole, config.fabRole.name);
     await _publishWidgetState();
   }
 
@@ -325,36 +363,35 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
       }).toList();
 
       final config = getConfig();
+      final themeMode = _themeProvider?.themeMode ?? ThemeMode.system;
       final systemBrightness =
           WidgetsBinding.instance.platformDispatcher.platformBrightness;
-      final scheme = await buildWidgetColorScheme(
+      final activeBrightness = switch (themeMode) {
+        ThemeMode.dark => Brightness.dark,
+        ThemeMode.light => Brightness.light,
+        ThemeMode.system => systemBrightness,
+      };
+      final lightScheme = await buildWidgetColorScheme(
         variant: config.variant,
-        brightness: systemBrightness,
+        brightness: Brightness.light,
+      );
+      final darkScheme = await buildWidgetColorScheme(
+        variant: config.variant,
+        brightness: Brightness.dark,
       );
       if (!context.mounted) return;
 
-      final (bgColor, _, _) = config.bgRole.resolve(scheme);
-      final (cardColor, cardOnColor, cardMetaColor) =
-          config.cardRole.resolve(scheme);
+      final lightPalette = _palettePayload(lightScheme, config);
+      final darkPalette = _palettePayload(darkScheme, config);
+      final activePalette =
+          activeBrightness == Brightness.dark ? darkPalette : lightPalette;
 
       final payload = <String, Object>{
         'tasks': jsonEncode(taskRows),
-        'secondaryContainer': scheme.secondaryContainer.toARGB32(),
-        'onSecondaryContainer': scheme.onSecondaryContainer.toARGB32(),
-        'tertiaryContainer': scheme.tertiaryContainer.toARGB32(),
-        'onTertiaryContainer': scheme.onTertiaryContainer.toARGB32(),
-        'surfaceContainer': scheme.surfaceContainer.toARGB32(),
-        'rowCardColor': scheme.surfaceContainerLowest.toARGB32(),
-        'primary': scheme.primary.toARGB32(),
-        'onPrimary': scheme.onPrimary.toARGB32(),
-        'primaryContainer': scheme.primaryContainer.toARGB32(),
-        'onPrimaryContainer': scheme.onPrimaryContainer.toARGB32(),
-        'onSurface': scheme.onSurface.toARGB32(),
-        'onSurfaceVariant': scheme.onSurfaceVariant.toARGB32(),
-        'bgColor': bgColor.toARGB32(),
-        'cardColor': cardColor.toARGB32(),
-        'cardOnColor': cardOnColor.toARGB32(),
-        'cardMetaColor': cardMetaColor.toARGB32(),
+        'themeMode': themeMode.name,
+        'light': lightPalette,
+        'dark': darkPalette,
+        ...activePalette,
         'titleFontSizeSp': config.titleFontSizeSp,
         'metaFontSizeSp': config.metaFontSizeSp,
       };
@@ -370,6 +407,42 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
         unawaited(_publishWidgetState());
       }
     }
+  }
+
+  Map<String, int> _palettePayload(
+    ColorScheme scheme,
+    TasksWidgetConfig config,
+  ) {
+    final (bgColor, _, _) = config.bgRole.resolve(scheme);
+    final (cardColor, cardOnColor, cardMetaColor) =
+        config.cardRole.resolve(scheme);
+    final (pendingCardColor, pendingCardOnColor, pendingCardMetaColor) =
+        config.pendingCardRole.resolve(scheme);
+    final (fabColor, fabOnColor, _) = config.fabRole.resolve(scheme);
+
+    return {
+      'secondaryContainer': scheme.secondaryContainer.toARGB32(),
+      'onSecondaryContainer': scheme.onSecondaryContainer.toARGB32(),
+      'tertiaryContainer': scheme.tertiaryContainer.toARGB32(),
+      'onTertiaryContainer': scheme.onTertiaryContainer.toARGB32(),
+      'surfaceContainer': scheme.surfaceContainer.toARGB32(),
+      'rowCardColor': scheme.surfaceContainerLowest.toARGB32(),
+      'primary': scheme.primary.toARGB32(),
+      'onPrimary': scheme.onPrimary.toARGB32(),
+      'primaryContainer': scheme.primaryContainer.toARGB32(),
+      'onPrimaryContainer': scheme.onPrimaryContainer.toARGB32(),
+      'onSurface': scheme.onSurface.toARGB32(),
+      'onSurfaceVariant': scheme.onSurfaceVariant.toARGB32(),
+      'bgColor': bgColor.toARGB32(),
+      'cardColor': cardColor.toARGB32(),
+      'cardOnColor': cardOnColor.toARGB32(),
+      'cardMetaColor': cardMetaColor.toARGB32(),
+      'pendingCardColor': pendingCardColor.toARGB32(),
+      'pendingCardOnColor': pendingCardOnColor.toARGB32(),
+      'pendingCardMetaColor': pendingCardMetaColor.toARGB32(),
+      'fabColor': fabColor.toARGB32(),
+      'fabOnColor': fabOnColor.toARGB32(),
+    };
   }
 
   Future<int?> _readDeviceAccentColor() async {
@@ -428,11 +501,13 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     _debounceTimer?.cancel();
     if (_initialized) {
       _taskProvider?.removeListener(_onProviderChanged);
+      _themeProvider?.removeListener(_onThemeChanged);
       WidgetsBinding.instance.removeObserver(this);
       _channel.setMethodCallHandler(null);
     }
     _initialized = false;
     _context = null;
     _taskProvider = null;
+    _themeProvider = null;
   }
 }

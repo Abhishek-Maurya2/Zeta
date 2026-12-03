@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import org.json.JSONObject
 
 class PomodoroWidgetProvider : AppWidgetProvider() {
 
@@ -40,7 +41,9 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         val action = intent.action ?: return
-        if (action == Intent.ACTION_WALLPAPER_CHANGED) {
+        if (action == Intent.ACTION_WALLPAPER_CHANGED ||
+            action == Intent.ACTION_CONFIGURATION_CHANGED
+        ) {
             updateAllWidgets(context)
         } else if (action == PomodoroWidgetContract.BROADCAST_WIDGET_CLICK) {
             val widgetAction = intent.getStringExtra(PomodoroWidgetContract.EXTRA_ACTION) ?: return
@@ -116,30 +119,56 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
 
             val isNight = (context.resources.configuration.uiMode and
                 Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val useDark = when (prefs.getString(PomodoroWidgetContract.KEY_THEME_MODE, "system")) {
+                "dark" -> true
+                "light" -> false
+                else -> isNight
+            }
+            val paletteJsonKey = if (useDark) {
+                PomodoroWidgetContract.KEY_DARK_PALETTE_JSON
+            } else {
+                PomodoroWidgetContract.KEY_LIGHT_PALETTE_JSON
+            }
+            val paletteJson = prefs.getString(paletteJsonKey, null)?.let { raw ->
+                runCatching { JSONObject(raw) }.getOrNull()
+            }
 
-            val surfaceContainer = prefs.getInt(
+            fun resolveColor(jsonKey: String, prefKey: String, defaultColor: Int): Int {
+                if (paletteJson != null && paletteJson.has(jsonKey)) {
+                    return paletteJson.optInt(jsonKey, defaultColor)
+                }
+                return prefs.getInt(prefKey, defaultColor)
+            }
+
+            val surfaceContainer = resolveColor(
+                "surfaceContainer",
                 PomodoroWidgetContract.KEY_SURFACE_CONTAINER,
-                Color.parseColor(if (isNight) "#1E2530" else "#E9F1FA"),
+                Color.parseColor(if (useDark) "#1E2530" else "#E9F1FA"),
             )
-            val onSurface = prefs.getInt(
+            val onSurface = resolveColor(
+                "onSurface",
                 PomodoroWidgetContract.KEY_ON_SURFACE,
-                Color.parseColor(if (isNight) "#E2E8F0" else "#1D3549"),
+                Color.parseColor(if (useDark) "#E2E8F0" else "#1D3549"),
             )
-            val primaryContainer = prefs.getInt(
+            val primaryContainer = resolveColor(
+                "primaryContainer",
                 PomodoroWidgetContract.KEY_PRIMARY_CONTAINER,
-                Color.parseColor(if (isNight) "#2B4C7E" else "#CDE5FF"),
+                Color.parseColor(if (useDark) "#2B4C7E" else "#CDE5FF"),
             )
-            val onPrimaryContainer = prefs.getInt(
+            val onPrimaryContainer = resolveColor(
+                "onPrimaryContainer",
                 PomodoroWidgetContract.KEY_ON_PRIMARY_CONTAINER,
-                Color.parseColor(if (isNight) "#D6E3FF" else "#001D36"),
+                Color.parseColor(if (useDark) "#D6E3FF" else "#001D36"),
             )
-            val secondaryContainer = prefs.getInt(
+            val secondaryContainer = resolveColor(
+                "secondaryContainer",
                 PomodoroWidgetContract.KEY_SECONDARY_CONTAINER,
-                Color.parseColor(if (isNight) "#383654" else "#E6DFFF"),
+                Color.parseColor(if (useDark) "#383654" else "#E6DFFF"),
             )
-            val onSecondaryContainer = prefs.getInt(
+            val onSecondaryContainer = resolveColor(
+                "onSecondaryContainer",
                 PomodoroWidgetContract.KEY_ON_SECONDARY_CONTAINER,
-                Color.parseColor(if (isNight) "#E4DFFF" else "#211842"),
+                Color.parseColor(if (useDark) "#E4DFFF" else "#211842"),
             )
 
             val views = RemoteViews(context.packageName, layoutId)

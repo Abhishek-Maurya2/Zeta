@@ -50,6 +50,7 @@
             android:permission="android.permission.BIND_APPWIDGET">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
                 <action android:name="android.intent.action.WALLPAPER_CHANGED" />
                 <action android:name="com.abhishek.zeta.WIDGET_CLICK" />
             </intent-filter>

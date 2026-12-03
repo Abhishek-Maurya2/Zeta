@@ -33,9 +33,9 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
         val views = RemoteViews(context.packageName, R.layout.tasks_widget_row)
 
         val isDue = row.isDue
-        val cardBg = if (isDue) palette.tertiaryContainer else palette.cardColor
-        val titleColor = if (isDue) palette.onTertiaryContainer else palette.cardOnColor
-        val metaColor = if (isDue) palette.onTertiaryContainer else palette.cardMetaColor
+        val cardBg = if (isDue) palette.pendingCardColor else palette.cardColor
+        val titleColor = if (isDue) palette.pendingCardOnColor else palette.cardOnColor
+        val metaColor = if (isDue) palette.pendingCardMetaColor else palette.cardMetaColor
 
         TasksWidgetProvider.tintBackground(views, R.id.widget_task_row, cardBg)
         views.setTextViewText(R.id.widget_task_title, row.title)
