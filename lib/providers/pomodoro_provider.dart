@@ -107,11 +107,9 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
         WidgetsBinding.instance.runtimeType.toString().contains('Test');
     if (!isTest) {
       PomodoroNotificationService.init(
-        onToggle: toggleTimer,
-        onSkip: skipSession,
-        onStop: resetTimer,
-        onSessionTimeout: _handleBackgroundSessionTimeout,
+        onNativeStateChanged: _applyNativeStateSync,
       );
+      unawaited(_reconcilePendingNativeSync());
       _subscribeToRealtime();
       _startupSyncTimer = Timer(const Duration(seconds: 6), () {
         if (!_isDisposed) unawaited(syncWithCloud());
@@ -322,12 +320,108 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
         mode: mode,
         timeLeftSeconds: _timeLeft,
         totalDurationSeconds: _totalDuration,
+        targetEndEpochMs: _targetEndTime?.millisecondsSinceEpoch ?? 0,
         sessionIndex: _activeQueueIndex,
         totalSessions: _queue.isNotEmpty ? _queue.length : 1,
         progressMode: _settings.notificationProgressMode,
         queue: _queue,
+        autoStartBreaks: _settings.autoStartBreaks,
+        autoStartFocus: _settings.autoStartFocus,
+        soundNotification: _settings.soundNotification,
       ),
     );
+  }
+
+  Future<void> _reconcilePendingNativeSync() async {
+    final pending = await PomodoroNotificationService.consumePendingSync();
+    if (pending != null && !_isDisposed) {
+      _applyNativeStateSync(pending);
+    }
+  }
+
+  void _applyNativeStateSync(Map<String, dynamic> syncData) {
+    if (_isDisposed) return;
+
+    final completed = syncData['completedSessions'];
+    if (completed is List) {
+      for (final item in completed) {
+        if (item is Map) {
+          final completedMode = PomodoroMode.fromString(
+            item['mode']?.toString() ?? 'focus',
+          );
+          final minutes = (item['minutes'] as num?)?.toInt() ?? 25;
+          final completedAt =
+              (item['completedAt'] as num?)?.toInt() ??
+              DateTime.now().millisecondsSinceEpoch;
+          final logEntry = PomodoroSessionLog(
+            id: '$completedAt-${completedMode.toJsonString()}',
+            mode: completedMode,
+            minutes: minutes,
+            completedAt: completedAt,
+          );
+          _sessionLog.add(logEntry);
+          if (_sessionLog.length > _maxLogEntries) {
+            _sessionLog = _sessionLog.sublist(
+              _sessionLog.length - _maxLogEntries,
+            );
+          }
+          unawaited(_repository.saveSession(logEntry));
+        }
+      }
+    }
+
+    final hasPendingState = syncData['hasPendingState'] as bool? ?? true;
+    if (!hasPendingState) {
+      notifyListeners();
+      return;
+    }
+
+    final stopped = syncData['stopped'] as bool? ?? false;
+    if (stopped) {
+      _timer?.cancel();
+      _timer = null;
+      _isRunning = false;
+      _targetEndTime = null;
+      _syncWithCurrentQueueItem();
+      _saveActiveState();
+      notifyListeners();
+      return;
+    }
+
+    final nextIndex = (syncData['sessionIndex'] as num?)?.toInt();
+    if (nextIndex != null && nextIndex >= 0 && nextIndex < _queue.length) {
+      _activeQueueIndex = nextIndex;
+    }
+
+    final totalDuration = (syncData['totalDurationSeconds'] as num?)?.toInt();
+    if (totalDuration != null && totalDuration > 0) {
+      _totalDuration = totalDuration;
+    }
+
+    final isRunning = syncData['isRunning'] as bool? ?? false;
+    final targetEndMs = (syncData['targetEndEpochMs'] as num?)?.toInt() ?? 0;
+    final reportedTimeLeft =
+        (syncData['timeLeftSeconds'] as num?)?.toInt() ?? _totalDuration;
+
+    _timer?.cancel();
+    _timer = null;
+
+    if (isRunning && targetEndMs > 0) {
+      _targetEndTime = DateTime.fromMillisecondsSinceEpoch(targetEndMs);
+      final remaining = _targetEndTime!.difference(DateTime.now()).inSeconds;
+      _timeLeft = remaining.clamp(0, _totalDuration);
+      tickNotifier.value = _timeLeft;
+      _isRunning = true;
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    } else {
+      _isRunning = false;
+      _targetEndTime = null;
+      _timeLeft = reportedTimeLeft.clamp(0, _totalDuration);
+      tickNotifier.value = _timeLeft;
+    }
+
+    _saveActiveState();
+    notifyListeners();
   }
 
   // ─── Timer Controls ────────────────────────────────────────────────────────
@@ -411,7 +505,6 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (_timeLeft != remaining) {
         _timeLeft = remaining;
         tickNotifier.value = remaining;
-        _syncNotification();
         // Throttle disk writes to at most every 50 seconds
         if (now.difference(_lastSaveTime).inSeconds >= 50) {
           _lastSaveTime = now;
@@ -424,23 +517,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (_isRunning && _targetEndTime != null) {
-        final now = DateTime.now();
-        final remaining = _targetEndTime!.difference(now).inSeconds;
-        if (remaining <= 0) {
-          _timeLeft = 0;
-          tickNotifier.value = 0;
-          notifyListeners();
-          _onSessionComplete();
-        } else {
-          _timeLeft = remaining;
-          tickNotifier.value = remaining;
-          _timer?.cancel();
-          _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-          notifyListeners();
-        }
-      }
-      syncWithCloud();
+      unawaited(_onAppResumed());
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
@@ -454,15 +531,26 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  void _handleBackgroundSessionTimeout() {
-    if (!_isRunning || _targetEndTime == null) return;
-    final remaining = _targetEndTime!.difference(DateTime.now()).inSeconds;
-    if (remaining <= 1) {
-      _timeLeft = 0;
-      tickNotifier.value = 0;
-      notifyListeners();
-      _onSessionComplete();
+  Future<void> _onAppResumed() async {
+    await _reconcilePendingNativeSync();
+    if (_isDisposed) return;
+    if (_isRunning && _targetEndTime != null) {
+      final now = DateTime.now();
+      final remaining = _targetEndTime!.difference(now).inSeconds;
+      if (remaining <= 0) {
+        _timeLeft = 0;
+        tickNotifier.value = 0;
+        notifyListeners();
+        _onSessionComplete();
+      } else {
+        _timeLeft = remaining;
+        tickNotifier.value = remaining;
+        _timer?.cancel();
+        _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+        notifyListeners();
+      }
     }
+    unawaited(syncWithCloud());
   }
 
   void _onSessionComplete() {

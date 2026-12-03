@@ -42,6 +42,20 @@ void main() {
         PomodoroNotificationService.channel,
         (call) async {
           recordedCalls.add(call);
+          if (call.method == 'consumePendingSync') {
+            return <String, dynamic>{
+              'hasPendingState': true,
+              'stopped': false,
+              'isRunning': true,
+              'sessionIndex': 1,
+              'timeLeftSeconds': 280,
+              'totalDurationSeconds': 300,
+              'targetEndEpochMs': 1700000000000,
+              'completedSessions': [
+                {'mode': 'focus', 'minutes': 25, 'completedAt': 1699999900000},
+              ],
+            };
+          }
           return null;
         },
       );
@@ -53,12 +67,14 @@ void main() {
           .setMockMethodCallHandler(PomodoroNotificationService.channel, null);
     });
 
-    test('sync sends startOrUpdate payload with queue segments', () async {
+    test('sync sends startOrUpdate payload with queue segments and auto-start flags',
+        () async {
       await PomodoroNotificationService.sync(
         isRunning: true,
         mode: PomodoroMode.focus,
         timeLeftSeconds: 1200,
         totalDurationSeconds: 1500,
+        targetEndEpochMs: 1700001200000,
         sessionIndex: 0,
         totalSessions: 2,
         progressMode: PomodoroNotificationProgressMode.queue,
@@ -76,6 +92,9 @@ void main() {
             durationMinutes: 5,
           ),
         ],
+        autoStartBreaks: true,
+        autoStartFocus: false,
+        soundNotification: true,
       );
 
       expect(recordedCalls, hasLength(1));
@@ -85,9 +104,13 @@ void main() {
       expect(args['mode'], 'focus');
       expect(args['timeLeftSeconds'], 1200);
       expect(args['totalDurationSeconds'], 1500);
+      expect(args['targetEndEpochMs'], 1700001200000);
       expect(args['progressMode'], 'queue');
       expect(args['queueModes'], ['focus', 'short_break']);
       expect(args['queueDurations'], [1500, 300]);
+      expect(args['autoStartBreaks'], isTrue);
+      expect(args['autoStartFocus'], isFalse);
+      expect(args['soundNotification'], isTrue);
     });
 
     test('cancel invokes cancel method on channel', () async {
@@ -96,16 +119,18 @@ void main() {
       expect(recordedCalls.first.method, 'cancel');
     });
 
-    test('dispatches native notification actions to registered callbacks',
-        () async {
-      var toggled = 0;
-      var skipped = 0;
-      var stopped = 0;
+    test('consumePendingSync normalizes native sync payload', () async {
+      final sync = await PomodoroNotificationService.consumePendingSync();
+      expect(sync, isNotNull);
+      expect(sync!['hasPendingState'], isTrue);
+      expect(sync['sessionIndex'], 1);
+      expect((sync['completedSessions'] as List).length, 1);
+    });
 
+    test('dispatches onNativeStateChanged to registered callback', () async {
+      Map<String, dynamic>? received;
       PomodoroNotificationService.init(
-        onToggle: () => toggled++,
-        onSkip: () => skipped++,
-        onStop: () => stopped++,
+        onNativeStateChanged: (state) => received = state,
       );
 
       final messenger =
@@ -114,23 +139,19 @@ void main() {
 
       await messenger.handlePlatformMessage(
         PomodoroNotificationService.channel.name,
-        codec.encodeMethodCall(const MethodCall('onNotificationAction', 'toggle')),
-        (_) {},
-      );
-      await messenger.handlePlatformMessage(
-        PomodoroNotificationService.channel.name,
-        codec.encodeMethodCall(const MethodCall('onNotificationAction', 'skip')),
-        (_) {},
-      );
-      await messenger.handlePlatformMessage(
-        PomodoroNotificationService.channel.name,
-        codec.encodeMethodCall(const MethodCall('onNotificationAction', 'stop')),
+        codec.encodeMethodCall(
+          const MethodCall('onNativeStateChanged', {
+            'isRunning': false,
+            'sessionIndex': 1,
+            'stopped': false,
+          }),
+        ),
         (_) {},
       );
 
-      expect(toggled, 1);
-      expect(skipped, 1);
-      expect(stopped, 1);
+      expect(received, isNotNull);
+      expect(received!['isRunning'], isFalse);
+      expect(received!['sessionIndex'], 1);
     });
   });
 }

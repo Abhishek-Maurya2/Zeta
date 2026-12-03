@@ -540,9 +540,13 @@ class MainActivity : FlutterFragmentActivity() {
                             putExtra(PomodoroNotificationService.EXTRA_MODE_LABEL, args["modeLabel"]?.toString() ?: "Focus")
                             putExtra(PomodoroNotificationService.EXTRA_TIME_LEFT, (args["timeLeftSeconds"] as? Number)?.toInt() ?: 0)
                             putExtra(PomodoroNotificationService.EXTRA_TOTAL_DURATION, (args["totalDurationSeconds"] as? Number)?.toInt() ?: 1)
+                            putExtra(PomodoroNotificationService.EXTRA_TARGET_END_MS, (args["targetEndEpochMs"] as? Number)?.toLong() ?: 0L)
                             putExtra(PomodoroNotificationService.EXTRA_SESSION_INDEX, (args["sessionIndex"] as? Number)?.toInt() ?: 0)
                             putExtra(PomodoroNotificationService.EXTRA_TOTAL_SESSIONS, (args["totalSessions"] as? Number)?.toInt() ?: 1)
                             putExtra(PomodoroNotificationService.EXTRA_PROGRESS_MODE, args["progressMode"]?.toString() ?: "session")
+                            putExtra(PomodoroNotificationService.EXTRA_AUTO_START_BREAKS, args["autoStartBreaks"] as? Boolean ?: false)
+                            putExtra(PomodoroNotificationService.EXTRA_AUTO_START_FOCUS, args["autoStartFocus"] as? Boolean ?: false)
+                            putExtra(PomodoroNotificationService.EXTRA_SOUND_NOTIFICATION, args["soundNotification"] as? Boolean ?: true)
                             val qModes = (args["queueModes"] as? List<*>)?.map { it.toString() } ?: listOf("focus")
                             val qDurations = (args["queueDurations"] as? List<*>)?.map { (it as? Number)?.toInt() ?: 1 } ?: listOf(1)
                             putStringArrayListExtra(PomodoroNotificationService.EXTRA_QUEUE_MODES, ArrayList(qModes))
@@ -551,6 +555,9 @@ class MainActivity : FlutterFragmentActivity() {
                         ContextCompat.startForegroundService(this, serviceIntent)
                         result.success(null)
                     }
+                }
+                "consumePendingSync" -> {
+                    result.success(PomodoroNotificationService.consumePendingSync(this))
                 }
                 "cancel" -> {
                     val cancelIntent = Intent(this, PomodoroNotificationService::class.java).apply {

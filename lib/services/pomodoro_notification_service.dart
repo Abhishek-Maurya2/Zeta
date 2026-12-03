@@ -15,53 +15,33 @@ class PomodoroNotificationService {
 
   static bool _initialized = false;
   static bool _permissionRequested = false;
-  static VoidCallback? _onToggle;
-  static VoidCallback? _onSkip;
-  static VoidCallback? _onStop;
   static VoidCallback? _onOpenPomodoro;
-  static VoidCallback? _onSessionTimeout;
+  static void Function(Map<String, dynamic> state)? _onNativeStateChanged;
 
   static bool get _isAndroid =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  /// Registers native-to-Dart callbacks for notification action buttons.
+  /// Registers native-to-Dart callbacks for notification state sync and deep links.
   static void init({
-    VoidCallback? onToggle,
-    VoidCallback? onSkip,
-    VoidCallback? onStop,
     VoidCallback? onOpenPomodoro,
-    VoidCallback? onSessionTimeout,
+    void Function(Map<String, dynamic> state)? onNativeStateChanged,
   }) {
-    _onToggle = onToggle;
-    _onSkip = onSkip;
-    _onStop = onStop;
     _onOpenPomodoro = onOpenPomodoro;
-    _onSessionTimeout = onSessionTimeout;
+    _onNativeStateChanged = onNativeStateChanged;
 
     if (_initialized || !_isAndroid) return;
     _initialized = true;
 
     channel.setMethodCallHandler((call) async {
       switch (call.method) {
-        case 'onNotificationAction':
-          final action = call.arguments as String?;
-          switch (action) {
-            case 'toggle':
-              _onToggle?.call();
-              break;
-            case 'skip':
-              _onSkip?.call();
-              break;
-            case 'stop':
-              _onStop?.call();
-              break;
-          }
-          break;
         case 'onOpenPomodoro':
           _onOpenPomodoro?.call();
           break;
-        case 'onSessionTimeout':
-          _onSessionTimeout?.call();
+        case 'onNativeStateChanged':
+          final raw = call.arguments;
+          if (raw is Map) {
+            _onNativeStateChanged?.call(_normalizeMap(raw));
+          }
           break;
       }
     });
@@ -80,16 +60,20 @@ class PomodoroNotificationService {
     }
   }
 
-  /// Starts or updates the Android progress-centric notification.
+  /// Starts or updates the Android progress-centric foreground timer service.
   static Future<void> sync({
     required bool isRunning,
     required PomodoroMode mode,
     required int timeLeftSeconds,
     required int totalDurationSeconds,
+    required int targetEndEpochMs,
     required int sessionIndex,
     required int totalSessions,
     required PomodoroNotificationProgressMode progressMode,
     required List<PomodoroSessionItem> queue,
+    required bool autoStartBreaks,
+    required bool autoStartFocus,
+    required bool soundNotification,
   }) async {
     if (!_isAndroid) return;
     try {
@@ -106,17 +90,37 @@ class PomodoroNotificationService {
         'modeLabel': mode.label,
         'timeLeftSeconds': timeLeftSeconds,
         'totalDurationSeconds': totalDurationSeconds,
+        'targetEndEpochMs': targetEndEpochMs,
         'sessionIndex': sessionIndex,
         'totalSessions': totalSessions,
         'progressMode': progressMode.toJsonString(),
         'queueModes': queueModes,
         'queueDurations': queueDurations,
+        'autoStartBreaks': autoStartBreaks,
+        'autoStartFocus': autoStartFocus,
+        'soundNotification': soundNotification,
       });
     } on MissingPluginException {
       // Ignore in tests or older native builds.
     } on PlatformException {
       // Ignore platform errors.
     }
+  }
+
+  /// Pulls any background state changes or completed sessions recorded while suspended.
+  static Future<Map<String, dynamic>?> consumePendingSync() async {
+    if (!_isAndroid) return null;
+    try {
+      final raw = await channel.invokeMethod<dynamic>('consumePendingSync');
+      if (raw is Map) {
+        return _normalizeMap(raw);
+      }
+    } on MissingPluginException {
+      // Ignore in tests.
+    } on PlatformException {
+      // Ignore platform errors.
+    }
+    return null;
   }
 
   /// Dismisses the Pomodoro progress notification and stops the foreground service.
@@ -129,5 +133,21 @@ class PomodoroNotificationService {
     } on PlatformException {
       // Ignore platform errors.
     }
+  }
+
+  static Map<String, dynamic> _normalizeMap(Map<dynamic, dynamic> raw) {
+    final result = <String, dynamic>{};
+    raw.forEach((key, value) {
+      if (value is List) {
+        result[key.toString()] = value
+            .map((e) => e is Map ? _normalizeMap(e) : e)
+            .toList();
+      } else if (value is Map) {
+        result[key.toString()] = _normalizeMap(value);
+      } else {
+        result[key.toString()] = value;
+      }
+    });
+    return result;
   }
 }

@@ -9,17 +9,46 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Color
+import android.media.AudioManager
+import android.media.RingtoneManager
+import android.media.ToneGenerator
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import org.json.JSONArray
+import org.json.JSONObject
 
 class PomodoroNotificationService : Service() {
 
-    private var lastIntent: Intent? = null
-    private val timeoutHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var timeoutRunnable: Runnable? = null
+    private data class TimerState(
+        var isRunning: Boolean = false,
+        var mode: String = "focus",
+        var timeLeftSeconds: Int = 25 * 60,
+        var totalDurationSeconds: Int = 25 * 60,
+        var targetEndEpochMs: Long = 0L,
+        var sessionIndex: Int = 0,
+        var totalSessions: Int = 1,
+        var progressMode: String = "session",
+        var queueModes: List<String> = listOf("focus"),
+        var queueDurations: List<Int> = listOf(25 * 60),
+        var autoStartBreaks: Boolean = false,
+        var autoStartFocus: Boolean = false,
+        var soundNotification: Boolean = true,
+        var isActive: Boolean = false,
+    )
+
+    private val state = TimerState()
+    private val tickerHandler = Handler(Looper.getMainLooper())
+    private var tickRunnable: Runnable? = null
+    private var isForegroundStarted = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -29,99 +58,216 @@ class PomodoroNotificationService : Service() {
     }
 
     override fun onDestroy() {
-        cancelTimeout()
+        stopTicker()
+        isForegroundStarted = false
         super.onDestroy()
-    }
-
-    private fun cancelTimeout() {
-        timeoutRunnable?.let { timeoutHandler.removeCallbacks(it) }
-        timeoutRunnable = null
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null || intent.action == ACTION_CANCEL) {
-            cancelTimeout()
-            lastIntent = null
-            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            stopServiceAndClear(clearPending = false)
             return START_NOT_STICKY
         }
 
-        if (intent.action == ACTION_CONTROL) {
-            val control = intent.getStringExtra(EXTRA_CONTROL)
-            if (control != null) {
-                timeoutHandler.post {
-                    MainActivity.activePomodoroNotificationChannel?.invokeMethod(
-                        "onNotificationAction",
-                        control,
-                    )
+        when (intent.action) {
+            ACTION_CONTROL -> {
+                val control = intent.getStringExtra(EXTRA_CONTROL)
+                if (state.isActive && control != null) {
+                    handleNativeControl(control)
+                } else if (control == "stop") {
+                    stopServiceAndClear(clearPending = false)
                 }
-                if (control == "stop") {
-                    cancelTimeout()
-                    lastIntent = null
-                    ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_REPOST -> {
+                if (state.isActive) {
+                    refreshFromTargetEnd()
+                    postNotification(asForeground = true)
+                } else {
+                    stopServiceAndClear(clearPending = false)
+                }
+                return START_NOT_STICKY
+            }
+        }
+
+        // Standard startOrUpdate from Dart
+        state.isRunning = intent.getBooleanExtra(EXTRA_IS_RUNNING, false)
+        state.mode = intent.getStringExtra(EXTRA_MODE) ?: "focus"
+        state.timeLeftSeconds = intent.getIntExtra(EXTRA_TIME_LEFT, 0).coerceAtLeast(0)
+        state.totalDurationSeconds = intent.getIntExtra(EXTRA_TOTAL_DURATION, 1).coerceAtLeast(1)
+        state.targetEndEpochMs = intent.getLongExtra(
+            EXTRA_TARGET_END_MS,
+            if (state.isRunning) System.currentTimeMillis() + state.timeLeftSeconds * 1000L else 0L,
+        )
+        state.sessionIndex = intent.getIntExtra(EXTRA_SESSION_INDEX, 0).coerceAtLeast(0)
+        state.totalSessions = intent.getIntExtra(EXTRA_TOTAL_SESSIONS, 1).coerceAtLeast(1)
+        state.progressMode = intent.getStringExtra(EXTRA_PROGRESS_MODE) ?: "session"
+        state.queueModes = intent.getStringArrayListExtra(EXTRA_QUEUE_MODES) ?: arrayListOf(state.mode)
+        state.queueDurations = intent.getIntegerArrayListExtra(EXTRA_QUEUE_DURATIONS)
+            ?: arrayListOf(state.totalDurationSeconds)
+        state.autoStartBreaks = intent.getBooleanExtra(EXTRA_AUTO_START_BREAKS, false)
+        state.autoStartFocus = intent.getBooleanExtra(EXTRA_AUTO_START_FOCUS, false)
+        state.soundNotification = intent.getBooleanExtra(EXTRA_SOUND_NOTIFICATION, true)
+        state.isActive = true
+
+        postNotification(asForeground = !isForegroundStarted)
+        if (state.isRunning) {
+            startTicker()
+        } else {
+            stopTicker()
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun handleNativeControl(control: String) {
+        when (control) {
+            "toggle" -> {
+                if (state.isRunning) {
+                    refreshFromTargetEnd()
+                    state.isRunning = false
+                    state.targetEndEpochMs = 0L
+                    stopTicker()
+                } else {
+                    if (state.timeLeftSeconds <= 0) {
+                        state.timeLeftSeconds = state.totalDurationSeconds
+                    }
+                    state.isRunning = true
+                    state.targetEndEpochMs = System.currentTimeMillis() + state.timeLeftSeconds * 1000L
+                    startTicker()
+                }
+                persistNativeState(stopped = false)
+                syncWidgetFromState()
+                postNotification(asForeground = !isForegroundStarted)
+                notifyDartStateChanged()
+            }
+            "skip" -> {
+                stopTicker()
+                advanceQueue(autoStart = false)
+                persistNativeState(stopped = false)
+                syncWidgetFromState()
+                postNotification(asForeground = !isForegroundStarted)
+                notifyDartStateChanged()
+            }
+            "stop" -> {
+                persistNativeState(stopped = true)
+                stopServiceAndClear(clearPending = false)
+                notifyDartStateChanged(stopped = true)
+            }
+        }
+    }
+
+    private fun startTicker() {
+        stopTicker()
+        val runnable = object : Runnable {
+            override fun run() {
+                if (!state.isActive || !state.isRunning) return
+                refreshFromTargetEnd()
+                if (state.timeLeftSeconds <= 0) {
+                    onNativeSessionComplete()
+                } else {
+                    postNotification(asForeground = false)
+                    tickerHandler.postDelayed(this, 1000L)
                 }
             }
-            return START_NOT_STICKY
+        }
+        tickRunnable = runnable
+        tickerHandler.postDelayed(runnable, 1000L)
+    }
+
+    private fun stopTicker() {
+        tickRunnable?.let { tickerHandler.removeCallbacks(it) }
+        tickRunnable = null
+    }
+
+    private fun refreshFromTargetEnd() {
+        if (!state.isRunning || state.targetEndEpochMs <= 0L) return
+        val remainingMs = state.targetEndEpochMs - System.currentTimeMillis()
+        state.timeLeftSeconds = ((remainingMs + 999L) / 1000L).toInt().coerceIn(0, state.totalDurationSeconds)
+    }
+
+    private fun onNativeSessionComplete() {
+        stopTicker()
+        state.isRunning = false
+        state.timeLeftSeconds = 0
+        state.targetEndEpochMs = 0L
+
+        if (state.soundNotification) {
+            playCompletionChime()
         }
 
-        val effectiveIntent = if (intent.action == ACTION_REPOST) {
-            lastIntent ?: return START_NOT_STICKY
-        } else {
-            lastIntent = Intent(intent)
-            intent
-        }
-
-        val isRunning = effectiveIntent.getBooleanExtra(EXTRA_IS_RUNNING, false)
-        val mode = effectiveIntent.getStringExtra(EXTRA_MODE) ?: "focus"
-        val modeLabel = effectiveIntent.getStringExtra(EXTRA_MODE_LABEL) ?: "Focus"
-        val timeLeftSeconds = effectiveIntent.getIntExtra(EXTRA_TIME_LEFT, 0).coerceAtLeast(0)
-        val totalDurationSeconds = effectiveIntent.getIntExtra(EXTRA_TOTAL_DURATION, 1).coerceAtLeast(1)
-        val sessionIndex = effectiveIntent.getIntExtra(EXTRA_SESSION_INDEX, 0).coerceAtLeast(0)
-        val totalSessions = effectiveIntent.getIntExtra(EXTRA_TOTAL_SESSIONS, 1).coerceAtLeast(1)
-        val progressMode = effectiveIntent.getStringExtra(EXTRA_PROGRESS_MODE) ?: "session"
-        val queueModes = effectiveIntent.getStringArrayListExtra(EXTRA_QUEUE_MODES) ?: arrayListOf(mode)
-        val queueDurations = effectiveIntent.getIntegerArrayListExtra(EXTRA_QUEUE_DURATIONS)
-            ?: arrayListOf(totalDurationSeconds)
-
-        val notification = buildNotification(
-            isRunning = isRunning,
-            mode = mode,
-            modeLabel = modeLabel,
-            timeLeftSeconds = timeLeftSeconds,
-            totalDurationSeconds = totalDurationSeconds,
-            sessionIndex = sessionIndex,
-            totalSessions = totalSessions,
-            progressMode = progressMode,
-            queueModes = queueModes,
-            queueDurations = queueDurations,
+        // Record completed session for Dart to log & cloud-sync
+        appendCompletedSession(
+            mode = state.mode,
+            minutes = (state.totalDurationSeconds / 60).coerceAtLeast(1),
+            completedAtMs = System.currentTimeMillis(),
         )
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
-            )
+        val nextIndex = if (state.queueModes.isNotEmpty()) {
+            (state.sessionIndex + 1) % state.queueModes.size
         } else {
-            startForeground(NOTIFICATION_ID, notification)
+            0
+        }
+        val nextMode = state.queueModes.getOrElse(nextIndex) { "focus" }
+        val shouldAutoStart = if (nextMode == "focus") {
+            state.autoStartFocus
+        } else {
+            state.autoStartBreaks
         }
 
-        cancelTimeout()
-        if (isRunning && timeLeftSeconds > 0) {
-            val runnable = Runnable {
-                MainActivity.activePomodoroNotificationChannel?.invokeMethod(
-                    "onSessionTimeout",
-                    null,
+        advanceQueue(autoStart = shouldAutoStart)
+        persistNativeState(stopped = false)
+        syncWidgetFromState()
+        postNotification(asForeground = false)
+        notifyDartStateChanged()
+    }
+
+    private fun advanceQueue(autoStart: Boolean) {
+        if (state.queueModes.isEmpty() || state.queueDurations.isEmpty()) return
+        val nextIndex = (state.sessionIndex + 1) % state.queueModes.size
+        state.sessionIndex = nextIndex
+        state.mode = state.queueModes.getOrElse(nextIndex) { "focus" }
+        val nextDuration = state.queueDurations.getOrElse(nextIndex) { 25 * 60 }.coerceAtLeast(1)
+        state.totalDurationSeconds = nextDuration
+        state.timeLeftSeconds = nextDuration
+        state.isRunning = autoStart
+        if (autoStart) {
+            state.targetEndEpochMs = System.currentTimeMillis() + nextDuration * 1000L
+            startTicker()
+        } else {
+            state.targetEndEpochMs = 0L
+        }
+    }
+
+    private fun stopServiceAndClear(clearPending: Boolean) {
+        stopTicker()
+        state.isActive = false
+        state.isRunning = false
+        isForegroundStarted = false
+        if (clearPending) {
+            getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE).edit().clear().apply()
+        }
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun postNotification(asForeground: Boolean) {
+        val notification = buildNotification()
+        if (asForeground || !isForegroundStarted) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceCompat.startForeground(
+                    this,
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
                 )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
             }
-            timeoutRunnable = runnable
-            timeoutHandler.postDelayed(runnable, timeLeftSeconds * 1000L)
+            isForegroundStarted = true
+        } else {
+            val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(NOTIFICATION_ID, notification)
         }
-
-        return START_NOT_STICKY
     }
 
     private fun ensureChannel() {
@@ -145,23 +291,14 @@ class PomodoroNotificationService : Service() {
         }
     }
 
-    private fun buildNotification(
-        isRunning: Boolean,
-        mode: String,
-        modeLabel: String,
-        timeLeftSeconds: Int,
-        totalDurationSeconds: Int,
-        sessionIndex: Int,
-        totalSessions: Int,
-        progressMode: String,
-        queueModes: List<String>,
-        queueDurations: List<Int>,
-    ): Notification {
-        val elapsedInSession = (totalDurationSeconds - timeLeftSeconds).coerceIn(0, totalDurationSeconds)
-        val formattedTime = formatDuration(timeLeftSeconds)
-        val statusText = if (isRunning) formattedTime else "$formattedTime • Paused"
+    private fun buildNotification(): Notification {
+        val elapsedInSession = (state.totalDurationSeconds - state.timeLeftSeconds)
+            .coerceIn(0, state.totalDurationSeconds)
+        val formattedTime = formatDuration(state.timeLeftSeconds)
+        val modeLabel = labelForMode(state.mode)
+        val statusText = if (state.isRunning) formattedTime else "$formattedTime • Paused"
         val title = "$modeLabel • $statusText"
-        val subtitle = "Session ${sessionIndex + 1} of $totalSessions"
+        val subtitle = "Session ${state.sessionIndex + 1} of ${state.totalSessions.coerceAtLeast(1)}"
 
         val contentIntent = PendingIntent.getActivity(
             this,
@@ -173,14 +310,21 @@ class PomodoroNotificationService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val toggleLabel = if (isRunning) "Pause" else "Resume"
+        val toggleLabel = coloredActionLabel(
+            text = if (state.isRunning) "Pause" else "Resume",
+            color = if (state.isRunning) Color.parseColor("#6750A4") else Color.parseColor("#2E7D32"),
+        )
+        val skipLabel = coloredActionLabel("Skip", Color.parseColor("#00796B"))
+        val stopLabel = coloredActionLabel("Stop", Color.parseColor("#C62828"))
+
         val toggleActionIntent = controlPendingIntent(REQ_TOGGLE, "toggle")
         val skipActionIntent = controlPendingIntent(REQ_SKIP, "skip")
         val stopActionIntent = controlPendingIntent(REQ_STOP, "stop")
-        val deleteIntent = PendingIntent.getService(
+
+        val deleteIntent = PendingIntent.getBroadcast(
             this,
             REQ_REPOST,
-            Intent(this, PomodoroNotificationService::class.java).apply {
+            Intent(this, PomodoroNotificationReceiver::class.java).apply {
                 action = ACTION_REPOST
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
@@ -190,43 +334,31 @@ class PomodoroNotificationService : Service() {
             return buildApi36ProgressNotification(
                 title = title,
                 subtitle = subtitle,
-                shortPillText = if (isRunning) null else "Paused",
-                isRunning = isRunning,
-                mode = mode,
-                timeLeftSeconds = timeLeftSeconds,
-                totalDurationSeconds = totalDurationSeconds,
+                shortPillText = if (state.isRunning) null else "Paused",
                 elapsedInSession = elapsedInSession,
-                sessionIndex = sessionIndex,
-                progressMode = progressMode,
-                queueModes = queueModes,
-                queueDurations = queueDurations,
                 contentIntent = contentIntent,
                 deleteIntent = deleteIntent,
                 toggleLabel = toggleLabel,
+                skipLabel = skipLabel,
+                stopLabel = stopLabel,
                 toggleActionIntent = toggleActionIntent,
                 skipActionIntent = skipActionIntent,
                 stopActionIntent = stopActionIntent,
             )
         }
 
-        val (progressMax, progressValue) = if (progressMode == "queue" && queueDurations.isNotEmpty()) {
-            val totalQueueSeconds = queueDurations.sum().coerceAtLeast(1)
-            val completedBefore = queueDurations.take(sessionIndex).sum()
-            totalQueueSeconds to (completedBefore + elapsedInSession).coerceIn(0, totalQueueSeconds)
-        } else {
-            totalDurationSeconds to elapsedInSession
-        }
-
-        val toggleIcon = if (isRunning) {
-            android.R.drawable.ic_media_pause
-        } else {
-            android.R.drawable.ic_media_play
-        }
+        val (progressMax, progressValue) =
+            if (state.progressMode == "queue" && state.queueDurations.isNotEmpty()) {
+                val totalQueueSeconds = state.queueDurations.sum().coerceAtLeast(1)
+                val completedBefore = state.queueDurations.take(state.sessionIndex).sum()
+                totalQueueSeconds to (completedBefore + elapsedInSession).coerceIn(0, totalQueueSeconds)
+            } else {
+                state.totalDurationSeconds to elapsedInSession
+            }
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pomodoro)
-            .setColor(segmentColorForMode(mode))
-            .setColorized(true)
+            .setColor(segmentColorForMode(state.mode))
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(contentIntent)
@@ -238,18 +370,18 @@ class PomodoroNotificationService : Service() {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setProgress(progressMax, progressValue, false)
-            .addAction(toggleIcon, toggleLabel, toggleActionIntent)
-            .addAction(android.R.drawable.ic_media_next, "Skip", skipActionIntent)
+            .addAction(0, toggleLabel, toggleActionIntent)
+            .addAction(0, skipLabel, skipActionIntent)
 
-        if (!isRunning) {
-            builder.addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopActionIntent)
+        if (!state.isRunning) {
+            builder.addAction(0, stopLabel, stopActionIntent)
         }
 
-        if (isRunning && timeLeftSeconds > 0) {
+        if (state.isRunning && state.targetEndEpochMs > 0L) {
             builder
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
-                .setWhen(System.currentTimeMillis() + timeLeftSeconds * 1000L)
+                .setWhen(state.targetEndEpochMs)
         } else {
             builder.setUsesChronometer(false)
         }
@@ -264,18 +396,12 @@ class PomodoroNotificationService : Service() {
         title: String,
         subtitle: String,
         shortPillText: String?,
-        isRunning: Boolean,
-        mode: String,
-        timeLeftSeconds: Int,
-        totalDurationSeconds: Int,
         elapsedInSession: Int,
-        sessionIndex: Int,
-        progressMode: String,
-        queueModes: List<String>,
-        queueDurations: List<Int>,
         contentIntent: PendingIntent,
         deleteIntent: PendingIntent,
-        toggleLabel: String,
+        toggleLabel: CharSequence,
+        skipLabel: CharSequence,
+        stopLabel: CharSequence,
         toggleActionIntent: PendingIntent,
         skipActionIntent: PendingIntent,
         stopActionIntent: PendingIntent,
@@ -283,49 +409,35 @@ class PomodoroNotificationService : Service() {
         val progressStyle = Notification.ProgressStyle()
             .setStyledByProgress(true)
 
-        if (progressMode == "queue" && queueDurations.isNotEmpty()) {
-            val segments = queueDurations.mapIndexed { idx, duration ->
-                val segMode = queueModes.getOrElse(idx) { mode }
+        if (state.progressMode == "queue" && state.queueDurations.isNotEmpty()) {
+            val segments = state.queueDurations.mapIndexed { idx, duration ->
+                val segMode = state.queueModes.getOrElse(idx) { state.mode }
                 Notification.ProgressStyle.Segment(duration.coerceAtLeast(1))
                     .setColor(segmentColorForMode(segMode))
             }
-            val completedBefore = queueDurations.take(sessionIndex).sum()
+            val completedBefore = state.queueDurations.take(state.sessionIndex).sum()
             val totalProgress = (completedBefore + elapsedInSession).coerceAtLeast(0)
             progressStyle
                 .setProgressSegments(segments)
                 .setProgress(totalProgress)
         } else {
-            val segment = Notification.ProgressStyle.Segment(totalDurationSeconds.coerceAtLeast(1))
-                .setColor(segmentColorForMode(mode))
+            val segment = Notification.ProgressStyle.Segment(state.totalDurationSeconds.coerceAtLeast(1))
+                .setColor(segmentColorForMode(state.mode))
             progressStyle
                 .setProgressSegments(listOf(segment))
                 .setProgress(elapsedInSession)
         }
 
-        val extras = android.os.Bundle().apply {
+        val extras = Bundle().apply {
             putBoolean("android.requestPromotedOngoing", true)
             if (shortPillText != null) {
                 putCharSequence("android.shortCriticalText", shortPillText)
             }
         }
 
-        val toggleIcon = android.graphics.drawable.Icon.createWithResource(
-            this,
-            if (isRunning) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
-        )
-        val skipIcon = android.graphics.drawable.Icon.createWithResource(
-            this,
-            android.R.drawable.ic_media_next,
-        )
-        val stopIcon = android.graphics.drawable.Icon.createWithResource(
-            this,
-            android.R.drawable.ic_menu_close_clear_cancel,
-        )
-
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_pomodoro)
-            .setColor(segmentColorForMode(mode))
-            .setColorized(true)
+            .setColor(segmentColorForMode(state.mode))
             .setContentTitle(title)
             .setContentText(subtitle)
             .setContentIntent(contentIntent)
@@ -337,21 +449,21 @@ class PomodoroNotificationService : Service() {
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setStyle(progressStyle)
             .addExtras(extras)
-            .addAction(Notification.Action.Builder(toggleIcon, toggleLabel, toggleActionIntent).build())
-            .addAction(Notification.Action.Builder(skipIcon, "Skip", skipActionIntent).build())
+            .addAction(Notification.Action.Builder(null, toggleLabel, toggleActionIntent).build())
+            .addAction(Notification.Action.Builder(null, skipLabel, skipActionIntent).build())
 
-        if (!isRunning) {
-            builder.addAction(Notification.Action.Builder(stopIcon, "Stop", stopActionIntent).build())
+        if (!state.isRunning) {
+            builder.addAction(Notification.Action.Builder(null, stopLabel, stopActionIntent).build())
         }
 
         applyPromotedOngoingAndPillText(builder, shortPillText)
 
-        if (isRunning && timeLeftSeconds > 0) {
+        if (state.isRunning && state.targetEndEpochMs > 0L) {
             builder
                 .setShowWhen(true)
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
-                .setWhen(System.currentTimeMillis() + timeLeftSeconds * 1000L)
+                .setWhen(state.targetEndEpochMs)
         } else {
             builder
                 .setShowWhen(false)
@@ -381,6 +493,104 @@ class PomodoroNotificationService : Service() {
         }
     }
 
+    private fun coloredActionLabel(text: String, color: Int): CharSequence {
+        return SpannableString(text).apply {
+            setSpan(ForegroundColorSpan(color), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    private fun controlPendingIntent(requestCode: Int, control: String): PendingIntent {
+        val intent = Intent(this, PomodoroNotificationReceiver::class.java).apply {
+            action = ACTION_CONTROL
+            putExtra(EXTRA_CONTROL, control)
+        }
+        return PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
+    private fun persistNativeState(stopped: Boolean) {
+        val prefs = getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean(KEY_HAS_PENDING_STATE, true)
+            .putBoolean(KEY_STOPPED, stopped)
+            .putBoolean(EXTRA_IS_RUNNING, state.isRunning)
+            .putInt(EXTRA_SESSION_INDEX, state.sessionIndex)
+            .putInt(EXTRA_TIME_LEFT, state.timeLeftSeconds)
+            .putInt(EXTRA_TOTAL_DURATION, state.totalDurationSeconds)
+            .putLong(EXTRA_TARGET_END_MS, state.targetEndEpochMs)
+            .apply()
+    }
+
+    private fun appendCompletedSession(mode: String, minutes: Int, completedAtMs: Long) {
+        val prefs = getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE)
+        val raw = prefs.getString(KEY_COMPLETED_SESSIONS, "[]") ?: "[]"
+        val arr = try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        arr.put(
+            JSONObject().apply {
+                put("mode", mode)
+                put("minutes", minutes)
+                put("completedAt", completedAtMs)
+            },
+        )
+        prefs.edit().putString(KEY_COMPLETED_SESSIONS, arr.toString()).apply()
+    }
+
+    private fun notifyDartStateChanged(stopped: Boolean = false) {
+        val channel = MainActivity.activePomodoroNotificationChannel ?: return
+        val payload = mapOf(
+            "stopped" to stopped,
+            "isRunning" to state.isRunning,
+            "sessionIndex" to state.sessionIndex,
+            "timeLeftSeconds" to state.timeLeftSeconds,
+            "totalDurationSeconds" to state.totalDurationSeconds,
+            "targetEndEpochMs" to state.targetEndEpochMs,
+            "completedSessions" to consumeCompletedSessionsList(this),
+        )
+        tickerHandler.post {
+            channel.invokeMethod("onNativeStateChanged", payload)
+        }
+    }
+
+    private fun syncWidgetFromState() {
+        val prefs = getSharedPreferences(PomodoroWidgetContract.PREFERENCES, MODE_PRIVATE)
+        val elapsed = (state.totalDurationSeconds - state.timeLeftSeconds)
+            .coerceIn(0, state.totalDurationSeconds)
+        prefs.edit()
+            .putBoolean(PomodoroWidgetContract.KEY_IS_RUNNING, state.isRunning)
+            .putInt(PomodoroWidgetContract.KEY_TIME_LEFT_SECONDS, state.timeLeftSeconds)
+            .putInt(PomodoroWidgetContract.KEY_ELAPSED_SECONDS, elapsed)
+            .putInt(PomodoroWidgetContract.KEY_TOTAL_DURATION_SECONDS, state.totalDurationSeconds)
+            .putLong(PomodoroWidgetContract.KEY_TARGET_END_EPOCH_MS, state.targetEndEpochMs)
+            .putString(PomodoroWidgetContract.KEY_MODE, state.mode)
+            .putString(PomodoroWidgetContract.KEY_MODE_LABEL, labelForMode(state.mode))
+            .apply()
+        PomodoroWidgetProvider.updateAllWidgets(this)
+    }
+
+    private fun playCompletionChime() {
+        try {
+            val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+            val ringtone = uri?.let { RingtoneManager.getRingtone(applicationContext, it) }
+            if (ringtone != null) {
+                ringtone.play()
+                return
+            }
+        } catch (_: Exception) {}
+        try {
+            ToneGenerator(AudioManager.STREAM_NOTIFICATION, 85)
+                .startTone(ToneGenerator.TONE_PROP_BEEP2, 350)
+        } catch (_: Exception) {}
+    }
+
     private fun segmentColorForMode(mode: String): Int {
         return when (mode) {
             "short_break", "shortBreak" -> Color.parseColor("#4CAF50")
@@ -389,17 +599,12 @@ class PomodoroNotificationService : Service() {
         }
     }
 
-    private fun controlPendingIntent(requestCode: Int, control: String): PendingIntent {
-        val intent = Intent(this, PomodoroNotificationService::class.java).apply {
-            action = ACTION_CONTROL
-            putExtra(EXTRA_CONTROL, control)
+    private fun labelForMode(mode: String): String {
+        return when (mode) {
+            "short_break", "shortBreak" -> "Short break"
+            "long_break", "longBreak" -> "Long break"
+            else -> "Focus"
         }
-        return PendingIntent.getService(
-            this,
-            requestCode,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
     }
 
     private fun formatDuration(totalSeconds: Int): String {
@@ -428,16 +633,65 @@ class PomodoroNotificationService : Service() {
         const val EXTRA_MODE_LABEL = "modeLabel"
         const val EXTRA_TIME_LEFT = "timeLeftSeconds"
         const val EXTRA_TOTAL_DURATION = "totalDurationSeconds"
+        const val EXTRA_TARGET_END_MS = "targetEndEpochMs"
         const val EXTRA_SESSION_INDEX = "sessionIndex"
         const val EXTRA_TOTAL_SESSIONS = "totalSessions"
         const val EXTRA_PROGRESS_MODE = "progressMode"
         const val EXTRA_QUEUE_MODES = "queueModes"
         const val EXTRA_QUEUE_DURATIONS = "queueDurations"
+        const val EXTRA_AUTO_START_BREAKS = "autoStartBreaks"
+        const val EXTRA_AUTO_START_FOCUS = "autoStartFocus"
+        const val EXTRA_SOUND_NOTIFICATION = "soundNotification"
+
+        const val PREFS_NATIVE_SYNC = "zeta_pomodoro_native_sync"
+        const val KEY_HAS_PENDING_STATE = "hasPendingState"
+        const val KEY_STOPPED = "stopped"
+        const val KEY_COMPLETED_SESSIONS = "completedSessions"
 
         private const val REQ_CONTENT = 100
         private const val REQ_TOGGLE = 101
         private const val REQ_SKIP = 102
         private const val REQ_STOP = 103
         private const val REQ_REPOST = 104
+
+        fun consumeCompletedSessionsList(context: Context): List<Map<String, Any>> {
+            val prefs = context.getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE)
+            val raw = prefs.getString(KEY_COMPLETED_SESSIONS, "[]") ?: "[]"
+            val list = mutableListOf<Map<String, Any>>()
+            try {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.getJSONObject(i)
+                    list.add(
+                        mapOf(
+                            "mode" to obj.optString("mode", "focus"),
+                            "minutes" to obj.optInt("minutes", 25),
+                            "completedAt" to obj.optLong("completedAt", System.currentTimeMillis()),
+                        ),
+                    )
+                }
+            } catch (_: Exception) {}
+            prefs.edit().remove(KEY_COMPLETED_SESSIONS).apply()
+            return list
+        }
+
+        fun consumePendingSync(context: Context): Map<String, Any>? {
+            val prefs = context.getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE)
+            val hasState = prefs.getBoolean(KEY_HAS_PENDING_STATE, false)
+            val completed = consumeCompletedSessionsList(context)
+            if (!hasState && completed.isEmpty()) return null
+            val result = mapOf(
+                "hasPendingState" to hasState,
+                "stopped" to prefs.getBoolean(KEY_STOPPED, false),
+                "isRunning" to prefs.getBoolean(EXTRA_IS_RUNNING, false),
+                "sessionIndex" to prefs.getInt(EXTRA_SESSION_INDEX, 0),
+                "timeLeftSeconds" to prefs.getInt(EXTRA_TIME_LEFT, 0),
+                "totalDurationSeconds" to prefs.getInt(EXTRA_TOTAL_DURATION, 1500),
+                "targetEndEpochMs" to prefs.getLong(EXTRA_TARGET_END_MS, 0L),
+                "completedSessions" to completed,
+            )
+            prefs.edit().putBoolean(KEY_HAS_PENDING_STATE, false).apply()
+            return result
+        }
     }
 }
