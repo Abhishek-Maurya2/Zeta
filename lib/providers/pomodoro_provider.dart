@@ -23,6 +23,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   int _timeLeft = 25 * 60; // in seconds
   int _totalDuration = 25 * 60; // in seconds
   bool _isRunning = false;
+  bool _hasActiveSession = false;
   List<PomodoroSessionLog> _sessionLog = [];
   DateTime? _targetEndTime;
 
@@ -61,6 +62,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   int get timeLeft => tickNotifier.value;
   int get totalDuration => _totalDuration;
   bool get isRunning => _isRunning;
+  bool get hasActiveSession => _hasActiveSession || _isRunning;
   List<PomodoroSessionLog> get sessionLog => _sessionLog;
   bool get isSyncing => _isCloudSyncing || _repository.isSyncing;
   DateTime? get lastSyncedAt => _repository.lastSyncedAt;
@@ -428,6 +430,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   void startTimer() {
     if (_isRunning) return;
     _isRunning = true;
+    _hasActiveSession = true;
     _targetEndTime = DateTime.now().add(Duration(seconds: _timeLeft));
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
@@ -466,6 +469,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   void resetTimer() {
     _recordPartialSessionIfEligible();
     pauseTimer();
+    _hasActiveSession = false;
     _syncWithCurrentQueueItem();
     _saveActiveState();
     unawaited(PomodoroNotificationService.cancel());

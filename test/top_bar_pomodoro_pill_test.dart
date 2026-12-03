@@ -160,7 +160,7 @@ void main() {
     await gesture.addPointer(location: Offset.zero);
     addTearDown(gesture.removePointer);
 
-    // 1. Hover and tap Pause
+    // 1. Hover and tap Pause (pill stays visible so user can Resume)
     await gesture.moveTo(tester.getCenter(find.byType(TopBarPomodoroPill)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
@@ -168,10 +168,14 @@ void main() {
     await tester.tap(find.byKey(const Key('pomodoro_pill_pause_btn')));
     await tester.pump();
     expect(provider.isRunning, isFalse);
+    expect(provider.hasActiveSession, isTrue);
 
-    // 2. Restart, hover and tap Stop
-    provider.startTimer();
+    // Tap Resume on the still-visible pill
+    await tester.tap(find.byKey(const Key('pomodoro_pill_pause_btn')));
     await tester.pump();
+    expect(provider.isRunning, isTrue);
+
+    // 2. Hover and tap Stop
     await gesture.moveTo(tester.getCenter(find.byType(TopBarPomodoroPill)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 250));
@@ -179,9 +183,10 @@ void main() {
     await tester.tap(find.byKey(const Key('pomodoro_pill_stop_btn')));
     await tester.pump();
     expect(provider.isRunning, isFalse);
+    expect(provider.hasActiveSession, isFalse);
     expect(provider.timeLeft, equals(provider.totalDuration));
 
-    // 3. Restart, hover and tap Skip
+    // 3. Restart, hover and tap Skip (auto-starts next session)
     final initialIndex = provider.activeQueueIndex;
     provider.startTimer();
     await tester.pump();
@@ -192,6 +197,7 @@ void main() {
     await tester.tap(find.byKey(const Key('pomodoro_pill_skip_btn')));
     await tester.pump();
     expect(provider.activeQueueIndex, equals(initialIndex + 1));
+    expect(provider.isRunning, isTrue);
 
     provider.pauseTimer();
     provider.dispose();

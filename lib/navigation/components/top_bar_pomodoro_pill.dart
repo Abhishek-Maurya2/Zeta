@@ -26,7 +26,7 @@ class TopBarPomodoroPill extends StatefulWidget {
 class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
   bool _isHovering = false;
 
-  (Color background, Color foreground, Color border) _resolveColors(
+  (Color background, Color foreground) _resolveColors(
     ColorScheme colorScheme,
     PomodoroMode mode,
   ) {
@@ -34,17 +34,14 @@ class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
       PomodoroMode.focus => (
         colorScheme.primaryContainer,
         colorScheme.onPrimaryContainer,
-        colorScheme.primary.withValues(alpha: 0.28),
       ),
       PomodoroMode.shortBreak => (
         colorScheme.tertiaryContainer,
         colorScheme.onTertiaryContainer,
-        colorScheme.tertiary.withValues(alpha: 0.28),
       ),
       PomodoroMode.longBreak => (
         colorScheme.secondaryContainer,
         colorScheme.onSecondaryContainer,
-        colorScheme.secondary.withValues(alpha: 0.28),
       ),
     };
   }
@@ -52,15 +49,18 @@ class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
   @override
   Widget build(BuildContext context) {
     final isCompact = ZetaWindowSizeClass.of(context).isCompact;
-    final isRunning = context.select<PomodoroProvider, bool>(
-      (p) => p.isRunning,
+    final hasActiveSession = context.select<PomodoroProvider, bool>(
+      (p) => p.hasActiveSession,
     );
 
-    if (isCompact || !isRunning) {
+    if (isCompact || !hasActiveSession) {
       _isHovering = false;
       return const SizedBox.shrink();
     }
 
+    final isRunning = context.select<PomodoroProvider, bool>(
+      (p) => p.isRunning,
+    );
     final mode = context.select<PomodoroProvider, PomodoroMode>((p) => p.mode);
     final pomodoroProvider = context.read<PomodoroProvider>();
     final navProvider = Provider.of<NavigationProvider?>(
@@ -70,7 +70,7 @@ class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
 
     final colorScheme = context.colorScheme;
     final textTheme = context.textTheme;
-    final (bgColor, fgColor, borderColor) = _resolveColors(colorScheme, mode);
+    final (bgColor, fgColor) = _resolveColors(colorScheme, mode);
 
     return Padding(
       padding: const EdgeInsets.only(right: 10),
@@ -88,20 +88,19 @@ class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
             padding: EdgeInsets.symmetric(horizontal: _isHovering ? 6 : 12),
             decoration: ShapeDecoration(
               color: bgColor,
-              shape: StadiumBorder(
-                side: BorderSide(color: borderColor, width: 1),
-              ),
+              shape: const StadiumBorder(),
             ),
             child: AnimatedSwitcher(
               duration: M3MotionDuration.short3,
               switchInCurve: M3MotionEasing.emphasizedDecelerate,
               switchOutCurve: M3MotionEasing.emphasizedAccelerate,
               child: _isHovering
-                  ? _buildControls(pomodoroProvider, fgColor)
+                  ? _buildControls(pomodoroProvider, isRunning, fgColor)
                   : _buildTimerContent(
                       pomodoroProvider,
                       navProvider,
                       textTheme,
+                      isRunning,
                       fgColor,
                     ),
             ),
@@ -115,6 +114,7 @@ class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
     PomodoroProvider pomodoroProvider,
     NavigationProvider? navProvider,
     TextTheme textTheme,
+    bool isRunning,
     Color fgColor,
   ) {
     return GestureDetector(
@@ -129,11 +129,14 @@ class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          M3ELoadingIndicator(
-            variant: M3ELoadingIndicatorVariant.defaultStyle,
-            size: 24,
-            color: fgColor,
-          ),
+          if (isRunning)
+            M3ELoadingIndicator(
+              variant: M3ELoadingIndicatorVariant.defaultStyle,
+              size: 24,
+              color: fgColor,
+            )
+          else
+            Icon(Icons.pause_rounded, size: 18, color: fgColor),
           const SizedBox(width: 6),
           ValueListenableBuilder<int>(
             valueListenable: pomodoroProvider.tickNotifier,
@@ -154,19 +157,27 @@ class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
     );
   }
 
-  Widget _buildControls(PomodoroProvider pomodoroProvider, Color fgColor) {
+  Widget _buildControls(
+    PomodoroProvider pomodoroProvider,
+    bool isRunning,
+    Color fgColor,
+  ) {
     return Row(
       key: const ValueKey('pomodoro_pill_controls'),
       mainAxisSize: MainAxisSize.min,
       children: [
         _PillActionButton(
           buttonKey: const Key('pomodoro_pill_pause_btn'),
-          icon: Icons.pause_rounded,
-          tooltip: 'Pause',
+          icon: isRunning ? Icons.pause_rounded : Icons.play_arrow_rounded,
+          tooltip: isRunning ? 'Pause' : 'Resume',
           color: fgColor,
           onPressed: () {
             ZetaHaptics.medium();
-            pomodoroProvider.pauseTimer();
+            if (isRunning) {
+              pomodoroProvider.pauseTimer();
+            } else {
+              pomodoroProvider.startTimer();
+            }
           },
         ),
         _PillActionButton(
@@ -187,6 +198,7 @@ class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
           onPressed: () {
             ZetaHaptics.medium();
             pomodoroProvider.skipSession();
+            pomodoroProvider.startTimer();
           },
         ),
       ],
