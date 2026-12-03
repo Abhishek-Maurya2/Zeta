@@ -11,7 +11,7 @@
         android:layout_height="match_parent"
         android:clipToPadding="false"
         android:divider="@android:color/transparent"
-        android:dividerHeight="6dp"
+        android:dividerHeight="3dp"
         android:footerDividersEnabled="false"
         android:headerDividersEnabled="false"
         android:overScrollMode="never"
@@ -38,8 +38,9 @@
         android:layout_margin="10dp"
         android:background="@drawable/tasks_widget_add_background"
         android:contentDescription="Add task"
-        android:elevation="2dp"
+        android:elevation="0dp"
         android:padding="14dp"
         android:scaleType="centerInside"
-        android:src="@drawable/widget_add" />
+        android:src="@drawable/widget_add"
+        android:stateListAnimator="@null" />
 </FrameLayout>

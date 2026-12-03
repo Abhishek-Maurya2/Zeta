@@ -136,6 +136,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
           'id': task.id,
           'title': task.title,
           'due': _formatDue(task),
+          'isDue': _isDueNowOrOverdue(task),
           'subtasks': subtasksLabel,
           'completed': task.completed,
         };
@@ -159,9 +160,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
         dynamicSchemeVariant: DynamicSchemeVariant.expressive,
       );
 
-      final rowCardColor = systemBrightness == Brightness.dark
-          ? scheme.surfaceContainerHigh
-          : scheme.surfaceContainerLowest;
+      final rowCardColor = scheme.surfaceContainerLowest;
 
       final payload = <String, Object>{
         'tasks': jsonEncode(taskRows),
@@ -200,6 +199,17 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     } on PlatformException {
       return null;
     }
+  }
+
+  bool _isDueNowOrOverdue(Task task) {
+    final dueDate = task.dueDate?.trim();
+    if (dueDate == null || dueDate.isEmpty) return false;
+    final parsed = TaskDateFormatter.parse(dueDate);
+    if (parsed == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final dueDay = DateTime(parsed.year, parsed.month, parsed.day);
+    return !dueDay.isAfter(today);
   }
 
   String _formatDue(Task task) {

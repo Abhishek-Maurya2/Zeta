@@ -32,10 +32,10 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
         val row = rows.getOrNull(position) ?: return null
         val views = RemoteViews(context.packageName, R.layout.tasks_widget_row)
 
-        val hasDue = row.due.isNotBlank()
-        val cardBg = if (hasDue) palette.tertiaryContainer else palette.rowCard
-        val titleColor = if (hasDue) palette.onTertiaryContainer else palette.onSurface
-        val metaColor = if (hasDue) palette.onTertiaryContainer else palette.onSurfaceVariant
+        val isDue = row.isDue
+        val cardBg = if (isDue) palette.tertiaryContainer else palette.rowCard
+        val titleColor = if (isDue) palette.onTertiaryContainer else palette.onSurface
+        val metaColor = if (isDue) palette.onTertiaryContainer else palette.onSurfaceVariant
 
         TasksWidgetProvider.tintBackground(views, R.id.widget_task_row, cardBg)
         views.setTextViewText(R.id.widget_task_title, row.title)
@@ -97,6 +97,7 @@ internal data class WidgetTaskRow(
     val id: String,
     val title: String,
     val due: String,
+    val isDue: Boolean,
     val subtasks: String,
     val completed: Boolean,
 ) {
@@ -111,6 +112,7 @@ internal data class WidgetTaskRow(
                     id = id,
                     title = item.optString("title", "Task"),
                     due = item.optString("due", ""),
+                    isDue = item.optBoolean("isDue", false),
                     subtasks = item.optString("subtasks", ""),
                     completed = item.optBoolean("completed", false),
                 )

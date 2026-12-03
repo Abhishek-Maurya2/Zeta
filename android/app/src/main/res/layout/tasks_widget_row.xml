@@ -13,8 +13,8 @@
 
     <FrameLayout
         android:id="@+id/widget_checkbox_touch"
-        android:layout_width="36dp"
-        android:layout_height="32dp"
+        android:layout_width="32dp"
+        android:layout_height="24dp"
         android:clickable="true"
         android:contentDescription="Complete task"
         android:focusable="true">
@@ -23,8 +23,7 @@
             android:id="@+id/widget_checkbox"
             android:layout_width="22dp"
             android:layout_height="22dp"
-            android:layout_gravity="top|center_horizontal"
-            android:layout_marginTop="1dp"
+            android:layout_gravity="center"
             android:contentDescription=""
             android:src="@drawable/widget_checkbox_outline" />
 
@@ -32,8 +31,7 @@
             android:id="@+id/widget_checkbox_check"
             android:layout_width="14dp"
             android:layout_height="14dp"
-            android:layout_gravity="top|center_horizontal"
-            android:layout_marginTop="5dp"
+            android:layout_gravity="center"
             android:contentDescription=""
             android:src="@drawable/widget_check_icon"
             android:visibility="gone" />
@@ -57,7 +55,10 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:fontFamily="sans-serif"
+            android:gravity="center_vertical"
+            android:includeFontPadding="false"
             android:maxLines="2"
+            android:minHeight="24dp"
             android:textColor="@android:color/white"
             android:textSize="17sp" />
 
