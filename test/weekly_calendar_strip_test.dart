@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -274,6 +275,54 @@ void main() {
       expect(cardRect.right, lessThanOrEqualTo(screenSize.width - 11.5));
       expect(cardRect.bottom, lessThanOrEqualTo(screenSize.height - 11.5));
     }
+  });
+
+  testWidgets(
+      'Tasks moved to bin are excluded from tasksByDateKey and WeeklyCalendarStrip',
+      (tester) async {
+    const wideSize = Size(1200, 800);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
+    final dueStr =
+        '${tomorrow.year}-${tomorrow.month.toString().padLeft(2, '0')}-${tomorrow.day.toString().padLeft(2, '0')}';
+    final dateKey = '${tomorrow.year}-${tomorrow.month}-${tomorrow.day}';
+
+    final taskId = await taskProvider.addTask(
+      title: 'Binned task',
+      dueDate: dueStr,
+    );
+
+    await tester.pumpWidget(
+      createWidgetUnderTest(
+        screenSize: wideSize,
+        selectedDate: today,
+        onSelectDate: (_) {},
+        onResetToToday: () {},
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(taskProvider.tasksByDateKey[dateKey], hasLength(1));
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is M3ETooltip && (w.message?.contains('1 pending') ?? false),
+      ),
+      findsOneWidget,
+    );
+
+    taskProvider.deleteTask(taskId);
+    await tester.pumpAndSettle();
+
+    expect(taskProvider.binCount, 1);
+    expect(taskProvider.tasksByDateKey[dateKey], isNull);
+    expect(taskProvider.activeTasks, isEmpty);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is M3ETooltip && (w.message?.contains('1 pending') ?? false),
+      ),
+      findsNothing,
+    );
   });
 }
 

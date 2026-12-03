@@ -335,8 +335,9 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  List<Task> get activeTasks => _cachedActiveTasks ??=
-      List.unmodifiable(_tasks.where((t) => !t.completed));
+  List<Task> get activeTasks => _cachedActiveTasks ??= List.unmodifiable(
+    _tasks.where((t) => !t.completed && t.deletedAt == null),
+  );
 
   List<Task> get dueActiveTasks {
     if (_cachedDueActiveTasks != null) return _cachedDueActiveTasks!;
@@ -417,18 +418,12 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     _cachedCompletedCount = null;
   }
 
-  /// Cached lookup of all tasks (active & bin) indexed by 'YYYY-M-D'.
+  /// Cached lookup of non-deleted tasks indexed by 'YYYY-M-D'.
   Map<String, List<Task>> get tasksByDateKey {
     if (_cachedTasksByDateKey != null) return _cachedTasksByDateKey!;
     final map = <String, List<Task>>{};
     for (final task in _tasks) {
-      final parsed = task.parsedDueDate;
-      if (parsed != null) {
-        final key = '${parsed.year}-${parsed.month}-${parsed.day}';
-        (map[key] ??= []).add(task);
-      }
-    }
-    for (final task in _binTasks) {
+      if (task.deletedAt != null) continue;
       final parsed = task.parsedDueDate;
       if (parsed != null) {
         final key = '${parsed.year}-${parsed.month}-${parsed.day}';
