@@ -31,11 +31,13 @@ import 'services/android_window_mode_service.dart';
 import 'utils/performance_trace.dart';
 import 'features/auth/presentation/auth_provider.dart';
 import 'features/auth/presentation/auth_gate.dart';
-
-export 'services/background_sync_worker.dart' show backgroundSyncMain;
+import 'services/background_sync_worker.dart';
 
 bool get _isTestMode =>
     WidgetsBinding.instance.runtimeType.toString().contains('Test');
+
+@pragma('vm:entry-point')
+Future<void> backgroundSyncMain() => runBackgroundSync();
 
 void main([List<String> args = const <String>[]]) async {
   WidgetsFlutterBinding.ensureInitialized();

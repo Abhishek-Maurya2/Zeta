@@ -84,6 +84,18 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
   final Completer<void> _loadCompleter = Completer<void>();
   Future<void> get loadFuture => _loadCompleter.future;
 
+  /// Reloads active tasks from Drift SQLite so background worker updates
+  /// (e.g. from the Android Tasks widget) are reflected in memory on resume.
+  Future<void> reloadFromLocalDatabase() async {
+    await loadFuture;
+    final activeTasks = await _repository.getActiveTasks();
+    _tasks
+      ..clear()
+      ..addAll(activeTasks);
+    _invalidateCache();
+    notifyListeners();
+  }
+
   final List<Task> _tasks = [];
   final List<Task> _binTasks = [];
   final List<TaskCategory> _categories = [];

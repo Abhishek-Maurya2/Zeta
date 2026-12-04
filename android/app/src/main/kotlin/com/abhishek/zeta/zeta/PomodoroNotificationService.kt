@@ -23,6 +23,7 @@ import android.text.style.ForegroundColorSpan
 import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -60,11 +61,13 @@ class PomodoroNotificationService : Service() {
     override fun onDestroy() {
         stopTicker()
         isForegroundStarted = false
+        isServiceActive = false
         super.onDestroy()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent == null || intent.action == ACTION_CANCEL) {
+            ensureForegroundBeforeStop()
             stopServiceAndClear(clearPending = false)
             return START_NOT_STICKY
         }
@@ -74,7 +77,12 @@ class PomodoroNotificationService : Service() {
                 val control = intent.getStringExtra(EXTRA_CONTROL)
                 if (state.isActive && control != null) {
                     handleNativeControl(control)
-                } else if (control == "stop") {
+                } else {
+                    ensureForegroundBeforeStop()
+                    if (control == "stop") {
+                        persistNativeState(stopped = true)
+                        syncWidgetStopped(this)
+                    }
                     stopServiceAndClear(clearPending = false)
                 }
                 return START_NOT_STICKY
@@ -84,6 +92,7 @@ class PomodoroNotificationService : Service() {
                     refreshFromTargetEnd()
                     postNotification(asForeground = true)
                 } else {
+                    ensureForegroundBeforeStop()
                     stopServiceAndClear(clearPending = false)
                 }
                 return START_NOT_STICKY
@@ -109,7 +118,9 @@ class PomodoroNotificationService : Service() {
         state.autoStartFocus = intent.getBooleanExtra(EXTRA_AUTO_START_FOCUS, false)
         state.soundNotification = intent.getBooleanExtra(EXTRA_SOUND_NOTIFICATION, true)
         state.isActive = true
+        isServiceActive = true
 
+        persistQueueSettings()
         postNotification(asForeground = !isForegroundStarted)
         if (state.isRunning) {
             startTicker()
@@ -160,6 +171,7 @@ class PomodoroNotificationService : Service() {
             }
             "stop" -> {
                 persistNativeState(stopped = true)
+                syncWidgetStopped(this)
                 stopServiceAndClear(clearPending = false)
                 notifyDartStateChanged(stopped = true)
             }
@@ -229,7 +241,7 @@ class PomodoroNotificationService : Service() {
         syncWidgetFromState()
         postNotification(asForeground = false)
         notifyDartStateChanged()
-        if (MainActivity.activePomodoroNotificationChannel == null) {
+        if (!MainActivity.isForeground || MainActivity.activePomodoroNotificationChannel == null) {
             BackgroundSyncWorker.enqueue(applicationContext)
         }
     }
@@ -256,11 +268,18 @@ class PomodoroNotificationService : Service() {
         state.isActive = false
         state.isRunning = false
         isForegroundStarted = false
+        isServiceActive = false
         if (clearPending) {
             getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE).edit().clear().apply()
         }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
+    }
+
+    private fun ensureForegroundBeforeStop() {
+        if (!isForegroundStarted) {
+            postNotification(asForeground = true)
+        }
     }
 
     private fun postNotification(asForeground: Boolean) {
@@ -525,12 +544,27 @@ class PomodoroNotificationService : Service() {
         )
     }
 
+    private fun persistQueueSettings() {
+        val prefs = getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE)
+        prefs.edit()
+            .putString(EXTRA_QUEUE_MODES, JSONArray(state.queueModes).toString())
+            .putString(EXTRA_QUEUE_DURATIONS, JSONArray(state.queueDurations).toString())
+            .putInt(EXTRA_TOTAL_SESSIONS, state.totalSessions)
+            .putString(EXTRA_PROGRESS_MODE, state.progressMode)
+            .putBoolean(EXTRA_AUTO_START_BREAKS, state.autoStartBreaks)
+            .putBoolean(EXTRA_AUTO_START_FOCUS, state.autoStartFocus)
+            .putBoolean(EXTRA_SOUND_NOTIFICATION, state.soundNotification)
+            .apply()
+    }
+
     private fun persistNativeState(stopped: Boolean) {
         val prefs = getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE)
         prefs.edit()
             .putBoolean(KEY_HAS_PENDING_STATE, true)
             .putBoolean(KEY_STOPPED, stopped)
             .putBoolean(EXTRA_IS_RUNNING, state.isRunning)
+            .putString(EXTRA_MODE, state.mode)
+            .putString(EXTRA_MODE_LABEL, labelForMode(state.mode))
             .putInt(EXTRA_SESSION_INDEX, state.sessionIndex)
             .putInt(EXTRA_TIME_LEFT, state.timeLeftSeconds)
             .putInt(EXTRA_TOTAL_DURATION, state.totalDurationSeconds)
@@ -558,14 +592,21 @@ class PomodoroNotificationService : Service() {
 
     private fun notifyDartStateChanged(stopped: Boolean = false) {
         val channel = MainActivity.activePomodoroNotificationChannel ?: return
+        val completedSessions = if (MainActivity.isForeground) {
+            consumeCompletedSessionsList(this)
+        } else {
+            emptyList()
+        }
         val payload = mapOf(
             "stopped" to stopped,
             "isRunning" to state.isRunning,
+            "mode" to state.mode,
+            "modeLabel" to labelForMode(state.mode),
             "sessionIndex" to state.sessionIndex,
             "timeLeftSeconds" to state.timeLeftSeconds,
             "totalDurationSeconds" to state.totalDurationSeconds,
             "targetEndEpochMs" to state.targetEndEpochMs,
-            "completedSessions" to consumeCompletedSessionsList(this),
+            "completedSessions" to completedSessions,
         )
         tickerHandler.post {
             channel.invokeMethod("onNativeStateChanged", payload)
@@ -667,7 +708,10 @@ class PomodoroNotificationService : Service() {
         private const val REQ_STOP = 103
         private const val REQ_REPOST = 104
 
-        fun consumeCompletedSessionsList(context: Context): List<Map<String, Any>> {
+        @Volatile
+        internal var isServiceActive: Boolean = false
+
+        fun getCompletedSessionsList(context: Context): List<Map<String, Any>> {
             val prefs = context.getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE)
             val raw = prefs.getString(KEY_COMPLETED_SESSIONS, "[]") ?: "[]"
             val list = mutableListOf<Map<String, Any>>()
@@ -684,7 +728,31 @@ class PomodoroNotificationService : Service() {
                     )
                 }
             } catch (_: Exception) {}
-            prefs.edit().remove(KEY_COMPLETED_SESSIONS).apply()
+            return list
+        }
+
+        fun clearCompletedSessionsBefore(context: Context, maxCompletedAtMs: Long) {
+            val prefs = context.getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE)
+            val raw = prefs.getString(KEY_COMPLETED_SESSIONS, "[]") ?: "[]"
+            val remaining = JSONArray()
+            try {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    if (obj.optLong("completedAt", 0L) > maxCompletedAtMs) {
+                        remaining.put(obj)
+                    }
+                }
+            } catch (_: Exception) {}
+            prefs.edit().putString(KEY_COMPLETED_SESSIONS, remaining.toString()).apply()
+        }
+
+        fun consumeCompletedSessionsList(context: Context): List<Map<String, Any>> {
+            val list = getCompletedSessionsList(context)
+            if (list.isNotEmpty()) {
+                val maxCompletedAtMs = list.maxOf { (it["completedAt"] as? Number)?.toLong() ?: 0L }
+                clearCompletedSessionsBefore(context, maxCompletedAtMs)
+            }
             return list
         }
 
@@ -697,6 +765,8 @@ class PomodoroNotificationService : Service() {
                 "hasPendingState" to hasState,
                 "stopped" to prefs.getBoolean(KEY_STOPPED, false),
                 "isRunning" to prefs.getBoolean(EXTRA_IS_RUNNING, false),
+                "mode" to (prefs.getString(EXTRA_MODE, "focus") ?: "focus"),
+                "modeLabel" to (prefs.getString(EXTRA_MODE_LABEL, "Focus") ?: "Focus"),
                 "sessionIndex" to prefs.getInt(EXTRA_SESSION_INDEX, 0),
                 "timeLeftSeconds" to prefs.getInt(EXTRA_TIME_LEFT, 0),
                 "totalDurationSeconds" to prefs.getInt(EXTRA_TOTAL_DURATION, 1500),
@@ -707,8 +777,30 @@ class PomodoroNotificationService : Service() {
             return result
         }
 
+        internal fun syncWidgetStopped(context: Context) {
+            val widgetPrefs = context.getSharedPreferences(PomodoroWidgetContract.PREFERENCES, MODE_PRIVATE)
+            widgetPrefs.edit()
+                .putBoolean(PomodoroWidgetContract.KEY_IS_RUNNING, false)
+                .putLong(PomodoroWidgetContract.KEY_TARGET_END_EPOCH_MS, 0L)
+                .apply()
+            PomodoroWidgetProvider.updateAllWidgets(context)
+        }
+
+        internal fun handleStoppedWithoutService(context: Context) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(NOTIFICATION_ID)
+            val nativePrefs = context.getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE)
+            nativePrefs.edit()
+                .putBoolean(KEY_HAS_PENDING_STATE, true)
+                .putBoolean(KEY_STOPPED, true)
+                .putBoolean(EXTRA_IS_RUNNING, false)
+                .putLong(EXTRA_TARGET_END_MS, 0L)
+                .apply()
+            syncWidgetStopped(context)
+        }
+
         fun dispatchWidgetControl(context: Context, widgetAction: String) {
-            if (state.isActive) {
+            if (isServiceActive) {
                 val control = when (widgetAction) {
                     PomodoroWidgetContract.ACTION_TOGGLE_PLAY_PAUSE -> "toggle"
                     PomodoroWidgetContract.ACTION_RESET -> "reset"
@@ -719,8 +811,12 @@ class PomodoroNotificationService : Service() {
                     action = ACTION_CONTROL
                     putExtra(EXTRA_CONTROL, control)
                 }
-                context.startService(intent)
-                return
+                try {
+                    ContextCompat.startForegroundService(context, intent)
+                    return
+                } catch (_: Exception) {
+                    // Fall through to prefs-based update if Android 12+ blocks FGS start.
+                }
             }
 
             val widgetPrefs = context.getSharedPreferences(
@@ -764,7 +860,7 @@ class PomodoroNotificationService : Service() {
                     targetEnd = 0L
                     sessionIndex += 1
                     if (mode == "focus") {
-                        mode = "shortBreak"
+                        mode = "short_break"
                         modeLabel = "Short break"
                         totalDuration = 5 * 60
                     } else {
@@ -792,6 +888,8 @@ class PomodoroNotificationService : Service() {
                 .putBoolean(KEY_HAS_PENDING_STATE, true)
                 .putBoolean(KEY_STOPPED, false)
                 .putBoolean(EXTRA_IS_RUNNING, isRunning)
+                .putString(EXTRA_MODE, mode)
+                .putString(EXTRA_MODE_LABEL, modeLabel)
                 .putInt(EXTRA_SESSION_INDEX, sessionIndex)
                 .putInt(EXTRA_TIME_LEFT, timeLeft)
                 .putInt(EXTRA_TOTAL_DURATION, totalDuration)
@@ -801,6 +899,26 @@ class PomodoroNotificationService : Service() {
             PomodoroWidgetProvider.updateAllWidgets(context)
 
             if (isRunning) {
+                val queueModes = ArrayList<String>().apply {
+                    val rawModes = nativePrefs.getString(EXTRA_QUEUE_MODES, null)
+                    if (rawModes != null) {
+                        runCatching {
+                            val arr = JSONArray(rawModes)
+                            for (i in 0 until arr.length()) add(arr.getString(i))
+                        }
+                    }
+                    if (isEmpty()) add(mode)
+                }
+                val queueDurations = ArrayList<Int>().apply {
+                    val rawDurations = nativePrefs.getString(EXTRA_QUEUE_DURATIONS, null)
+                    if (rawDurations != null) {
+                        runCatching {
+                            val arr = JSONArray(rawDurations)
+                            for (i in 0 until arr.length()) add(arr.getInt(i))
+                        }
+                    }
+                    if (isEmpty()) add(totalDuration)
+                }
                 val serviceIntent = Intent(context, PomodoroNotificationService::class.java).apply {
                     putExtra(EXTRA_IS_RUNNING, true)
                     putExtra(EXTRA_MODE, mode)
@@ -808,10 +926,20 @@ class PomodoroNotificationService : Service() {
                     putExtra(EXTRA_TOTAL_DURATION, totalDuration)
                     putExtra(EXTRA_TARGET_END_MS, targetEnd)
                     putExtra(EXTRA_SESSION_INDEX, sessionIndex)
-                    putExtra(EXTRA_TOTAL_SESSIONS, 4)
-                    putExtra(EXTRA_PROGRESS_MODE, "session")
+                    putExtra(EXTRA_TOTAL_SESSIONS, nativePrefs.getInt(EXTRA_TOTAL_SESSIONS, 4))
+                    putExtra(EXTRA_PROGRESS_MODE, nativePrefs.getString(EXTRA_PROGRESS_MODE, "session") ?: "session")
+                    putStringArrayListExtra(EXTRA_QUEUE_MODES, queueModes)
+                    putIntegerArrayListExtra(EXTRA_QUEUE_DURATIONS, queueDurations)
+                    putExtra(EXTRA_AUTO_START_BREAKS, nativePrefs.getBoolean(EXTRA_AUTO_START_BREAKS, false))
+                    putExtra(EXTRA_AUTO_START_FOCUS, nativePrefs.getBoolean(EXTRA_AUTO_START_FOCUS, false))
+                    putExtra(EXTRA_SOUND_NOTIFICATION, nativePrefs.getBoolean(EXTRA_SOUND_NOTIFICATION, true))
                 }
-                androidx.core.content.ContextCompat.startForegroundService(context, serviceIntent)
+                try {
+                    ContextCompat.startForegroundService(context, serviceIntent)
+                } catch (_: Exception) {
+                    // Android 12+ may block FGS start from a background BroadcastReceiver;
+                    // widget prefs are already updated and will sync when app resumes.
+                }
             }
         }
     }

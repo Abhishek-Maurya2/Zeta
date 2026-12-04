@@ -65,6 +65,15 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   bool get hasActiveSession => _hasActiveSession || _isRunning;
   List<PomodoroSessionLog> get sessionLog => _sessionLog;
   bool get isSyncing => _isCloudSyncing || _repository.isSyncing;
+
+  /// Reloads session logs from Drift SQLite so sessions persisted by the
+  /// background worker while the app was paused are reflected in memory.
+  Future<void> reloadSessionsFromLocalDatabase() async {
+    final sessions = await _repository.getRecentSessions(limit: 1000);
+    _sessionLog = sessions.where((s) => !s.id.startsWith('sample-')).toList()
+      ..sort((a, b) => a.completedAt.compareTo(b.completedAt));
+    notifyListeners();
+  }
   DateTime? get lastSyncedAt => _repository.lastSyncedAt;
   String? get syncError => _repository.syncError;
 

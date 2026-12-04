@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -45,6 +47,23 @@ class PomodoroNotificationService {
           break;
       }
     });
+
+    unawaited(_checkInitialPomodoroRoute());
+  }
+
+  static Future<void> _checkInitialPomodoroRoute() async {
+    try {
+      final route = await channel.invokeMethod<String>(
+        'getInitialPomodoroRoute',
+      );
+      if (route != null && route.isNotEmpty) {
+        _onOpenPomodoro?.call();
+      }
+    } on MissingPluginException {
+      // Ignore in tests or older native builds.
+    } on PlatformException {
+      // Ignore platform errors.
+    }
   }
 
   /// Requests `POST_NOTIFICATIONS` permission on Android 13+ once per session.

@@ -3,7 +3,7 @@ import 'package:drift/native.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter/widgets.dart';
 
-QueryExecutor openPlatformConnection() {
+QueryExecutor openPlatformConnection({bool shareAcrossIsolates = true}) {
   final isTest =
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
   if (isTest) {
@@ -11,6 +11,6 @@ QueryExecutor openPlatformConnection() {
   }
   return driftDatabase(
     name: 'zeta_app_db',
-    native: const DriftNativeOptions(shareAcrossIsolates: true),
+    native: DriftNativeOptions(shareAcrossIsolates: shareAcrossIsolates),
   );
 }

@@ -1,8 +1,8 @@
 package com.abhishek.zeta.zeta
 
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
+import android.util.Log
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -14,11 +14,14 @@ import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
+import java.util.concurrent.TimeUnit
 
 class BackgroundSyncWorker(
     appContext: Context,
@@ -60,10 +63,18 @@ class BackgroundSyncWorker(
                             clearPendingTaskToggles(applicationContext, maxTimestampMs)
                             result.success(null)
                         }
-                        "consumePendingPomodoroSessions" -> {
+                        "getPendingPomodoroSessions" -> {
                             result.success(
-                                PomodoroNotificationService.consumeCompletedSessionsList(applicationContext),
+                                PomodoroNotificationService.getCompletedSessionsList(applicationContext),
                             )
+                        }
+                        "clearPendingPomodoroSessions" -> {
+                            val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
+                            PomodoroNotificationService.clearCompletedSessionsBefore(
+                                applicationContext,
+                                maxTimestampMs,
+                            )
+                            result.success(null)
                         }
                         "refreshTasksWidget" -> {
                             val tasksJson = call.arguments?.toString()
@@ -92,28 +103,33 @@ class BackgroundSyncWorker(
 
                 val entrypoint = DartExecutor.DartEntrypoint(
                     loader.findAppBundlePath(),
+                    "package:zeta/main.dart",
                     "backgroundSyncMain",
                 )
                 flutterEngine.dartExecutor.executeDartEntrypoint(entrypoint)
             }
 
-            val needsRetry = withTimeoutOrNull(25_000L) { syncCompleted.await() } ?: true
+            val needsRetry = withTimeoutOrNull(45_000L) { syncCompleted.await() } ?: true
             if (needsRetry) {
                 enqueueNetworkRetry(applicationContext)
             }
             return Result.success()
-        } catch (_: Exception) {
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            Log.e(TAG, "BackgroundSyncWorker failed", t)
             return Result.retry()
         } finally {
             engine?.let { flutterEngine ->
-                Handler(Looper.getMainLooper()).post {
-                    flutterEngine.destroy()
+                withContext(Dispatchers.Main + NonCancellable) {
+                    runCatching { flutterEngine.destroy() }
                 }
             }
         }
     }
 
     companion object {
+        private const val TAG = "BackgroundSyncWorker"
         private const val CHANNEL_NAME = "zeta/background_sync"
         private const val WORK_NAME_IMMEDIATE = "zeta_widget_background_sync_immediate"
         private const val WORK_NAME_NETWORK_RETRY = "zeta_widget_background_sync_network_retry"
@@ -122,7 +138,7 @@ class BackgroundSyncWorker(
             val request = OneTimeWorkRequestBuilder<BackgroundSyncWorker>().build()
             WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
                 WORK_NAME_IMMEDIATE,
-                ExistingWorkPolicy.REPLACE,
+                ExistingWorkPolicy.APPEND_OR_REPLACE,
                 request,
             )
         }
@@ -133,10 +149,12 @@ class BackgroundSyncWorker(
                 .build()
             val request = OneTimeWorkRequestBuilder<BackgroundSyncWorker>()
                 .setConstraints(constraints)
+                .setInitialDelay(15, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()
             WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
                 WORK_NAME_NETWORK_RETRY,
-                ExistingWorkPolicy.REPLACE,
+                ExistingWorkPolicy.KEEP,
                 request,
             )
         }

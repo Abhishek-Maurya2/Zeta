@@ -185,26 +185,32 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _drainPendingWidgetToggles() async {
+  Future<Set<String>> _drainPendingWidgetToggles() async {
     final taskProvider = _taskProvider;
-    if (taskProvider == null) return;
+    if (taskProvider == null) return const {};
     await taskProvider.loadFuture;
 
     String rawToggles;
     try {
       rawToggles =
-          await _channel.invokeMethod<String>('consumePendingTaskToggles') ??
+          await _channel.invokeMethod<String>('getPendingTaskToggles') ??
           '[]';
     } on MissingPluginException {
-      return;
+      return const {};
     } on PlatformException {
-      return;
+      return const {};
     }
 
     final toggles = decodePendingTaskToggles(rawToggles);
-    if (toggles.isEmpty) return;
+    if (toggles.isEmpty) return const {};
 
+    final drainedIds = <String>{};
+    var maxTimestampMs = 0;
     for (final toggle in toggles) {
+      if (toggle.updatedAtMs > maxTimestampMs) {
+        maxTimestampMs = toggle.updatedAtMs;
+      }
+      drainedIds.add(toggle.taskId);
       Task? current;
       for (final candidate in taskProvider.allTasks) {
         if (candidate.id == toggle.taskId) {
@@ -216,6 +222,20 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
         taskProvider.toggleTask(toggle.taskId);
       }
     }
+
+    if (maxTimestampMs > 0) {
+      try {
+        await _channel.invokeMethod<void>(
+          'clearPendingTaskToggles',
+          maxTimestampMs,
+        );
+      } on MissingPluginException {
+        // Ignore in tests or older native builds.
+      } on PlatformException {
+        // Ignore platform errors.
+      }
+    }
+    return drainedIds;
   }
 
   Future<void> _handleNativeCall(MethodCall call) async {
@@ -248,6 +268,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(() async {
+        await _taskProvider?.reloadFromLocalDatabase();
         await _drainPendingWidgetToggles();
         await _publishWidgetState();
       }());
@@ -276,11 +297,10 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
       return;
     }
     if (actionName == 'toggle' && taskId != null && taskId.isNotEmpty) {
-      // Clear any matching pending toggle queued by native onReceive since
-      // the live engine is handling it now, then refresh widget after brief
-      // checked feedback (~450ms).
-      unawaited(_drainPendingWidgetToggles());
-      taskProvider.toggleTask(taskId);
+      final drainedIds = await _drainPendingWidgetToggles();
+      if (!drainedIds.contains(taskId)) {
+        taskProvider.toggleTask(taskId);
+      }
       _debounceTimer?.cancel();
       _debounceTimer = Timer(const Duration(milliseconds: 450), () {
         unawaited(_publishWidgetState());

@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:uuid/uuid.dart';
 
 import '../database/account_scope.dart';
+import '../database/app_database.dart';
 import '../database/daos/session_dao.dart';
 import '../database/daos/task_dao.dart';
 import '../database/database_provider.dart';
@@ -20,19 +21,23 @@ const MethodChannel _bgChannel = MethodChannel('zeta/background_sync');
 
 /// Headless Dart entrypoint launched by Android WorkManager (`BackgroundSyncWorker`)
 /// when widget or notification actions occur while the main app is closed.
-@pragma('vm:entry-point')
-Future<void> backgroundSyncMain() async {
+Future<void> runBackgroundSync() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   var needsRetry = false;
+  var dbInitialized = false;
   try {
     await PreferencesService.instance.init();
-    DatabaseProvider.instance.init();
+    DatabaseProvider.instance.init(AppDatabase.isolated());
+    dbInitialized = true;
 
     final supabase = SupabaseService();
+    var supabaseInitFailed = false;
     try {
       await supabase.init();
     } catch (e) {
+      supabaseInitFailed = true;
+      needsRetry = true;
       debugPrint('backgroundSyncMain: SupabaseService.init warning: $e');
     }
     AccountScope.userId = supabase.currentUser?.id;
@@ -49,11 +54,14 @@ Future<void> backgroundSyncMain() async {
       final maxTimestampMs = await applyPendingTaskToggles(
         taskDao: taskDao,
         toggles: toggles,
+        stopOnMissing: supabaseInitFailed && AccountScope.userId == null,
       );
-      await _bgChannel.invokeMethod<void>(
-        'clearPendingTaskToggles',
-        maxTimestampMs,
-      );
+      if (maxTimestampMs > 0) {
+        await _bgChannel.invokeMethod<void>(
+          'clearPendingTaskToggles',
+          maxTimestampMs,
+        );
+      }
 
       final updatedTasks = await taskDao.getActiveTasks();
       final rowsJson = jsonEncode(
@@ -64,13 +72,19 @@ Future<void> backgroundSyncMain() async {
 
     // 2. Drain pending completed Pomodoro sessions into Drift + SyncOutboxDao
     final rawSessions = await _bgChannel.invokeMethod<List<dynamic>>(
-      'consumePendingPomodoroSessions',
+      'getPendingPomodoroSessions',
     );
     if (rawSessions != null && rawSessions.isNotEmpty) {
-      await applyPendingPomodoroSessions(
+      final maxCompletedAtMs = await applyPendingPomodoroSessions(
         sessionDao: sessionDao,
         rawSessions: rawSessions,
       );
+      if (maxCompletedAtMs > 0) {
+        await _bgChannel.invokeMethod<void>(
+          'clearPendingPomodoroSessions',
+          maxCompletedAtMs,
+        );
+      }
     }
 
     // 3. Push queued outbox changes to Supabase when online & authenticated
@@ -106,6 +120,14 @@ Future<void> backgroundSyncMain() async {
     debugPrint('backgroundSyncMain error: $e\n$st');
     needsRetry = true;
   } finally {
+    try {
+      NetworkService().dispose();
+    } catch (_) {}
+    if (dbInitialized) {
+      try {
+        await DatabaseProvider.instance.close();
+      } catch (_) {}
+    }
     try {
       await _bgChannel.invokeMethod<void>('completeSync', {
         'needsRetry': needsRetry,
@@ -153,17 +175,29 @@ List<PendingWidgetTaskToggle> decodePendingTaskToggles(String rawJson) {
 
 /// Applies [toggles] to [taskDao] via `upsertTaskAndQueue`, returning the
 /// maximum `updatedAtMs` processed so callers can clear only processed entries.
+///
+/// When [stopOnMissing] is true (e.g. Supabase session restoration failed so
+/// `AccountScope.userId` is null), processing stops before the first missing
+/// task so user-owned toggles are preserved for retry.
 Future<int> applyPendingTaskToggles({
   required TaskDao taskDao,
   required List<PendingWidgetTaskToggle> toggles,
+  bool stopOnMissing = false,
 }) async {
   var maxTimestampMs = 0;
   for (final toggle in toggles) {
+    final existing = await taskDao.getTaskById(toggle.taskId);
+    if (existing == null) {
+      if (stopOnMissing) break;
+      if (toggle.updatedAtMs > maxTimestampMs) {
+        maxTimestampMs = toggle.updatedAtMs;
+      }
+      continue;
+    }
+
     if (toggle.updatedAtMs > maxTimestampMs) {
       maxTimestampMs = toggle.updatedAtMs;
     }
-    final existing = await taskDao.getTaskById(toggle.taskId);
-    if (existing == null) continue;
 
     final updatedAt = toggle.updatedAtMs > 0
         ? DateTime.fromMillisecondsSinceEpoch(toggle.updatedAtMs)
@@ -185,12 +219,14 @@ Future<int> applyPendingTaskToggles({
 }
 
 /// Persists native completed Pomodoro sessions into [sessionDao] and queues
-/// them in `SyncOutboxDao` for cloud sync.
-Future<void> applyPendingPomodoroSessions({
+/// them in `SyncOutboxDao` for cloud sync, returning the maximum `completedAt`
+/// timestamp processed.
+Future<int> applyPendingPomodoroSessions({
   required SessionDao sessionDao,
   required List<dynamic> rawSessions,
 }) async {
   const uuid = Uuid();
+  var maxCompletedAtMs = 0;
   for (final raw in rawSessions) {
     if (raw is! Map) continue;
     final mode = PomodoroMode.fromString(raw['mode']?.toString() ?? 'focus');
@@ -198,6 +234,9 @@ Future<void> applyPendingPomodoroSessions({
     final completedAt =
         (raw['completedAt'] as num?)?.toInt() ??
         DateTime.now().millisecondsSinceEpoch;
+    if (completedAt > maxCompletedAtMs) {
+      maxCompletedAtMs = completedAt;
+    }
     final session = PomodoroSessionLog(
       id: uuid.v4(),
       mode: mode,
@@ -206,4 +245,5 @@ Future<void> applyPendingPomodoroSessions({
     );
     await sessionDao.upsertSessionAndQueue(session);
   }
+  return maxCompletedAtMs;
 }

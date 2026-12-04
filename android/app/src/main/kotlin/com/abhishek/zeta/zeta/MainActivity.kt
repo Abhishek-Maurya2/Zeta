@@ -56,10 +56,6 @@ class MainActivity : FlutterFragmentActivity() {
         extractShortcut(intent)
         extractWidgetAction(intent)
         extractPomodoroWidgetAction(intent)
-        val route = intent.getStringExtra(PomodoroNotificationService.EXTRA_POMODORO_ROUTE)
-        if (route != null) {
-            pomodoroNotificationChannel?.invokeMethod("onOpenPomodoro", route)
-        }
         extractPomodoroRoute(intent)
         super.onCreate(savedInstanceState)
         configureDesktopWindowInsets()
@@ -68,7 +64,13 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onResume() {
         super.onResume()
+        isForeground = true
         refreshDesktopWindowInsets()
+    }
+
+    override fun onPause() {
+        isForeground = false
+        super.onPause()
     }
 
     override fun onPostResume() {
@@ -463,10 +465,20 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(initialWidgetAction)
                     initialWidgetAction = null
                 }
+                "getPendingTaskToggles" -> {
+                    val prefs = getSharedPreferences(TasksWidgetContract.PREFERENCES, MODE_PRIVATE)
+                    result.success(prefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]")
+                }
+                "clearPendingTaskToggles" -> {
+                    val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
+                    BackgroundSyncWorker.clearPendingTaskToggles(this, maxTimestampMs)
+                    result.success(null)
+                }
                 "consumePendingTaskToggles" -> {
                     val prefs = getSharedPreferences(TasksWidgetContract.PREFERENCES, MODE_PRIVATE)
                     val raw = prefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]"
-                    prefs.edit().putString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]").apply()
+                    val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
+                    BackgroundSyncWorker.clearPendingTaskToggles(this, maxTimestampMs)
                     result.success(raw)
                 }
                 "updateWidget" -> {
@@ -717,6 +729,12 @@ class MainActivity : FlutterFragmentActivity() {
         if (activeWidgetChannel == widgetChannel) {
             activeWidgetChannel = null
         }
+        if (activePomodoroWidgetChannel == pomodoroWidgetChannel) {
+            activePomodoroWidgetChannel = null
+        }
+        if (activePomodoroNotificationChannel == pomodoroNotificationChannel) {
+            activePomodoroNotificationChannel = null
+        }
         pomodoroControlReceiver?.let {
             try {
                 unregisterReceiver(it)
@@ -769,6 +787,9 @@ class MainActivity : FlutterFragmentActivity() {
             WindowInsetsCompat.Type.mandatorySystemGestures(),
             WindowInsetsCompat.Type.tappableElement(),
         )
+
+        @Volatile
+        internal var isForeground: Boolean = false
 
         /** Accessible from [TasksWidgetProvider] to forward toggle actions to Flutter when the engine is live. */
         @Volatile

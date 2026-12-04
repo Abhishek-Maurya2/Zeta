@@ -46,10 +46,19 @@ class TasksWidgetProvider : AppWidgetProvider() {
                         toggleTaskLocally(context, taskId)
                         refreshAll(context)
                         val channel = MainActivity.activeWidgetChannel
-                        if (channel != null) {
+                        if (MainActivity.isForeground && channel != null) {
                             channel.invokeMethod(
                                 "onWidgetAction",
                                 mapOf("action" to TasksWidgetContract.ACTION_TOGGLE, "taskId" to taskId),
+                                object : io.flutter.plugin.common.MethodChannel.Result {
+                                    override fun success(result: Any?) = Unit
+                                    override fun error(code: String, msg: String?, details: Any?) {
+                                        BackgroundSyncWorker.enqueue(context)
+                                    }
+                                    override fun notImplemented() {
+                                        BackgroundSyncWorker.enqueue(context)
+                                    }
+                                },
                             )
                         } else {
                             BackgroundSyncWorker.enqueue(context)
@@ -356,7 +365,11 @@ class TasksWidgetProvider : AppWidgetProvider() {
         internal fun widgetActionIntent(context: Context, action: String): Intent =
             Intent(context, MainActivity::class.java)
                 .setAction("com.abhishek.zeta.WIDGET.$action")
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                )
                 .also { if (action.isNotEmpty()) it.putExtra(TasksWidgetContract.EXTRA_ACTION, action) }
 
         internal fun fillInIntent(action: String, taskId: String): Intent =

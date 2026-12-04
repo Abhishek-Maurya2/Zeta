@@ -12,10 +12,40 @@ import androidx.core.content.ContextCompat
 class PomodoroNotificationReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
-        val serviceIntent = Intent(context, PomodoroNotificationService::class.java).apply {
-            this.action = action
-            putExtras(intent)
+        if (PomodoroNotificationService.isServiceActive) {
+            val serviceIntent = Intent(context, PomodoroNotificationService::class.java).apply {
+                this.action = action
+                putExtras(intent)
+            }
+            try {
+                ContextCompat.startForegroundService(context, serviceIntent)
+                return
+            } catch (_: Exception) {
+                // Fall through to non-FGS handling if Android 12+ blocks FGS start.
+            }
         }
-        ContextCompat.startForegroundService(context, serviceIntent)
+
+        when (action) {
+            PomodoroNotificationService.ACTION_CANCEL -> {
+                PomodoroNotificationService.handleStoppedWithoutService(context)
+            }
+            PomodoroNotificationService.ACTION_CONTROL -> {
+                when (intent.getStringExtra(PomodoroNotificationService.EXTRA_CONTROL)) {
+                    "stop" -> PomodoroNotificationService.handleStoppedWithoutService(context)
+                    "toggle" -> PomodoroNotificationService.dispatchWidgetControl(
+                        context,
+                        PomodoroWidgetContract.ACTION_TOGGLE_PLAY_PAUSE,
+                    )
+                    "reset" -> PomodoroNotificationService.dispatchWidgetControl(
+                        context,
+                        PomodoroWidgetContract.ACTION_RESET,
+                    )
+                    "skip" -> PomodoroNotificationService.dispatchWidgetControl(
+                        context,
+                        PomodoroWidgetContract.ACTION_SKIP_NEXT,
+                    )
+                }
+            }
+        }
     }
 }

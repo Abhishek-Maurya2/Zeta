@@ -46,8 +46,7 @@
         <receiver
             android:name=".TasksWidgetProvider"
             android:exported="true"
-            android:label="@string/tasks_widget_name"
-            android:permission="android.permission.BIND_APPWIDGET">
+            android:label="@string/tasks_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
@@ -61,8 +60,7 @@
         <receiver
             android:name=".PomodoroWidgetProvider"
             android:exported="true"
-            android:label="@string/pomodoro_widget_name"
-            android:permission="android.permission.BIND_APPWIDGET">
+            android:label="@string/pomodoro_widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
@@ -75,7 +73,7 @@
         </receiver>
         <service
             android:name=".TasksWidgetRemoteViewsService"
-            android:exported="false"
+            android:exported="true"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
         <service
             android:name=".PomodoroNotificationService"

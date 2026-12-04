@@ -49,15 +49,27 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
             val widgetAction = intent.getStringExtra(PomodoroWidgetContract.EXTRA_ACTION) ?: return
             val channel = MainActivity.activePomodoroWidgetChannel
             if (widgetAction != PomodoroWidgetContract.ACTION_OPEN_POMODORO) {
-                if (channel != null) {
-                    channel.invokeMethod("onPomodoroWidgetAction", widgetAction)
+                if (MainActivity.isForeground && channel != null) {
+                    channel.invokeMethod(
+                        "onPomodoroWidgetAction",
+                        widgetAction,
+                        object : io.flutter.plugin.common.MethodChannel.Result {
+                            override fun success(result: Any?) = Unit
+                            override fun error(code: String, msg: String?, details: Any?) {
+                                PomodoroNotificationService.dispatchWidgetControl(context, widgetAction)
+                            }
+                            override fun notImplemented() {
+                                PomodoroNotificationService.dispatchWidgetControl(context, widgetAction)
+                            }
+                        },
+                    )
                 } else {
                     PomodoroNotificationService.dispatchWidgetControl(context, widgetAction)
                 }
                 return
             }
             val launchIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(PomodoroWidgetContract.EXTRA_ACTION, widgetAction)
             }
             context.startActivity(launchIntent)
@@ -195,7 +207,12 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
 
             if (layoutId == R.layout.pomodoro_widget_compact || layoutId == R.layout.pomodoro_widget_expanded) {
                 views.setTextViewText(R.id.pomodoro_mode_label, modeLabel)
-                views.setTextColor(R.id.pomodoro_mode_label, onSecondaryContainer)
+                val labelColor = if (layoutId == R.layout.pomodoro_widget_compact) {
+                    onSurface
+                } else {
+                    onSecondaryContainer
+                }
+                views.setTextColor(R.id.pomodoro_mode_label, labelColor)
             }
             if (layoutId == R.layout.pomodoro_widget_expanded) {
                 views.setInt(R.id.pomodoro_mode_pill_bg, "setColorFilter", secondaryContainer)
@@ -238,10 +255,18 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
             }
 
             // Click handlers
-            views.setOnClickPendingIntent(
-                R.id.pomodoro_circle_container,
-                createActionPendingIntent(context, appWidgetId, 1, PomodoroWidgetContract.ACTION_OPEN_POMODORO),
+            val openIntent = Intent(context, MainActivity::class.java).apply {
+                action = "com.abhishek.zeta.POMODORO.OPEN"
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(PomodoroWidgetContract.EXTRA_ACTION, PomodoroWidgetContract.ACTION_OPEN_POMODORO)
+            }
+            val openPendingIntent = PendingIntent.getActivity(
+                context,
+                appWidgetId * 10 + 1,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
+            views.setOnClickPendingIntent(R.id.pomodoro_circle_container, openPendingIntent)
             views.setOnClickPendingIntent(
                 R.id.pomodoro_btn_play_pause,
                 createActionPendingIntent(context, appWidgetId, 2, PomodoroWidgetContract.ACTION_TOGGLE_PLAY_PAUSE),

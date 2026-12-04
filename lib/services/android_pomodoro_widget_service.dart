@@ -97,6 +97,16 @@ class AndroidPomodoroWidgetService with WidgetsBindingObserver {
     unawaited(_publishWidgetState());
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(() async {
+        await _pomodoroProvider?.reloadSessionsFromLocalDatabase();
+        await _publishWidgetState();
+      }());
+    }
+  }
+
   Future<void> _handleWidgetAction(String action) async {
     final context = _context;
     final provider = _pomodoroProvider;

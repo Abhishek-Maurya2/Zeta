@@ -5,4 +5,5 @@ import 'unsupported.dart'
     if (dart.library.js_interop) 'web.dart'
     if (dart.library.html) 'web.dart';
 
-QueryExecutor openConnection() => openPlatformConnection();
+QueryExecutor openConnection({bool shareAcrossIsolates = true}) =>
+    openPlatformConnection(shareAcrossIsolates: shareAcrossIsolates);

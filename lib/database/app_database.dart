@@ -33,6 +33,11 @@ part 'app_database.g.dart';
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
+  /// Opens an isolated connection without sharing across isolates.
+  /// Used by background WorkManager engines so closing it never tears down
+  /// a live foreground/background MainActivity database connection.
+  AppDatabase.isolated() : super(openConnection(shareAcrossIsolates: false));
+
   @override
   int get schemaVersion => 15;
 
@@ -126,6 +131,7 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA foreign_keys = ON;');
       if (!kIsWeb) {
         try {
+          await customStatement('PRAGMA busy_timeout = 5000;');
           await customStatement('PRAGMA journal_mode = WAL;');
           await customStatement('PRAGMA synchronous = NORMAL;');
           await customStatement('PRAGMA cache_size = -2000;');
