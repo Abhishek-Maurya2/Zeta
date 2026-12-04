@@ -32,6 +32,8 @@ import 'utils/performance_trace.dart';
 import 'features/auth/presentation/auth_provider.dart';
 import 'features/auth/presentation/auth_gate.dart';
 
+export 'services/background_sync_worker.dart' show backgroundSyncMain;
+
 bool get _isTestMode =>
     WidgetsBinding.instance.runtimeType.toString().contains('Test');
 

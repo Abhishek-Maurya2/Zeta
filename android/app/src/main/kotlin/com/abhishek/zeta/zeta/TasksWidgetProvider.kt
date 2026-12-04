@@ -45,11 +45,15 @@ class TasksWidgetProvider : AppWidgetProvider() {
                     TasksWidgetContract.ACTION_TOGGLE -> {
                         toggleTaskLocally(context, taskId)
                         refreshAll(context)
-                        // Forward to Flutter engine (if running) so the DB is updated too.
-                        MainActivity.activeWidgetChannel?.invokeMethod(
-                            "onWidgetAction",
-                            mapOf("action" to TasksWidgetContract.ACTION_TOGGLE, "taskId" to taskId),
-                        )
+                        val channel = MainActivity.activeWidgetChannel
+                        if (channel != null) {
+                            channel.invokeMethod(
+                                "onWidgetAction",
+                                mapOf("action" to TasksWidgetContract.ACTION_TOGGLE, "taskId" to taskId),
+                            )
+                        } else {
+                            BackgroundSyncWorker.enqueue(context)
+                        }
                     }
                     TasksWidgetContract.ACTION_EDIT -> {
                         // Launch the app with the edit action
@@ -121,20 +125,43 @@ class TasksWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /** Toggle a task's completed state in SharedPreferences (widget-local). */
+        /** Toggle a task's completed state in SharedPreferences (widget-local) and queue it for durable DB/cloud sync. */
         private fun toggleTaskLocally(context: Context, taskId: String) {
             val prefs = context.getSharedPreferences(TasksWidgetContract.PREFERENCES, Context.MODE_PRIVATE)
             val raw = prefs.getString(TasksWidgetContract.KEY_TASKS, "[]") ?: "[]"
+            var newCompleted: Boolean? = null
             try {
                 val array = JSONArray(raw)
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
                     if (obj.optString("id") == taskId) {
-                        obj.put("completed", !obj.optBoolean("completed", false))
+                        val toggled = !obj.optBoolean("completed", false)
+                        obj.put("completed", toggled)
+                        newCompleted = toggled
                         break
                     }
                 }
-                prefs.edit().putString(TasksWidgetContract.KEY_TASKS, array.toString()).apply()
+                val editor = prefs.edit().putString(TasksWidgetContract.KEY_TASKS, array.toString())
+                if (newCompleted != null) {
+                    val pendingRaw = prefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]"
+                    val pendingArray = runCatching { JSONArray(pendingRaw) }.getOrElse { JSONArray() }
+                    val updatedPending = JSONArray()
+                    for (i in 0 until pendingArray.length()) {
+                        val item = pendingArray.optJSONObject(i) ?: continue
+                        if (item.optString("taskId") != taskId) {
+                            updatedPending.put(item)
+                        }
+                    }
+                    updatedPending.put(
+                        JSONObject().apply {
+                            put("taskId", taskId)
+                            put("completed", newCompleted)
+                            put("updatedAtMs", System.currentTimeMillis())
+                        },
+                    )
+                    editor.putString(TasksWidgetContract.KEY_PENDING_TOGGLES, updatedPending.toString())
+                }
+                editor.apply()
             } catch (_: Exception) {
                 // Malformed JSON — ignore, the next Flutter push will fix it.
             }

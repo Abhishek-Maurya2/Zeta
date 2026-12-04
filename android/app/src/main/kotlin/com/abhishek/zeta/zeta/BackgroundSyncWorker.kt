@@ -1,0 +1,165 @@
+package com.abhishek.zeta.zeta
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import io.flutter.FlutterInjector
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+
+class BackgroundSyncWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val syncCompleted = CompletableDeferred<Boolean>()
+        var engine: FlutterEngine? = null
+
+        try {
+            withContext(Dispatchers.Main) {
+                val loader = FlutterInjector.instance().flutterLoader()
+                if (!loader.initialized()) {
+                    loader.startInitialization(applicationContext)
+                }
+                loader.ensureInitializationComplete(applicationContext, null)
+
+                val flutterEngine = FlutterEngine(applicationContext)
+                engine = flutterEngine
+
+                val channel = MethodChannel(
+                    flutterEngine.dartExecutor.binaryMessenger,
+                    CHANNEL_NAME,
+                )
+                channel.setMethodCallHandler { call, result ->
+                    when (call.method) {
+                        "getPendingTaskToggles" -> {
+                            val prefs = applicationContext.getSharedPreferences(
+                                TasksWidgetContract.PREFERENCES,
+                                Context.MODE_PRIVATE,
+                            )
+                            result.success(
+                                prefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]",
+                            )
+                        }
+                        "clearPendingTaskToggles" -> {
+                            val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
+                            clearPendingTaskToggles(applicationContext, maxTimestampMs)
+                            result.success(null)
+                        }
+                        "consumePendingPomodoroSessions" -> {
+                            result.success(
+                                PomodoroNotificationService.consumeCompletedSessionsList(applicationContext),
+                            )
+                        }
+                        "refreshTasksWidget" -> {
+                            val tasksJson = call.arguments?.toString()
+                            if (tasksJson != null) {
+                                applicationContext.getSharedPreferences(
+                                    TasksWidgetContract.PREFERENCES,
+                                    Context.MODE_PRIVATE,
+                                ).edit()
+                                    .putString(TasksWidgetContract.KEY_TASKS, tasksJson)
+                                    .apply()
+                                TasksWidgetProvider.refreshAll(applicationContext)
+                            }
+                            result.success(null)
+                        }
+                        "completeSync" -> {
+                            val args = call.arguments as? Map<*, *>
+                            val needsRetry = args?.get("needsRetry") as? Boolean ?: false
+                            if (!syncCompleted.isCompleted) {
+                                syncCompleted.complete(needsRetry)
+                            }
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                }
+
+                val entrypoint = DartExecutor.DartEntrypoint(
+                    loader.findAppBundlePath(),
+                    "backgroundSyncMain",
+                )
+                flutterEngine.dartExecutor.executeDartEntrypoint(entrypoint)
+            }
+
+            val needsRetry = withTimeoutOrNull(25_000L) { syncCompleted.await() } ?: true
+            if (needsRetry) {
+                enqueueNetworkRetry(applicationContext)
+            }
+            return Result.success()
+        } catch (_: Exception) {
+            return Result.retry()
+        } finally {
+            engine?.let { flutterEngine ->
+                Handler(Looper.getMainLooper()).post {
+                    flutterEngine.destroy()
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val CHANNEL_NAME = "zeta/background_sync"
+        private const val WORK_NAME_IMMEDIATE = "zeta_widget_background_sync_immediate"
+        private const val WORK_NAME_NETWORK_RETRY = "zeta_widget_background_sync_network_retry"
+
+        fun enqueue(context: Context) {
+            val request = OneTimeWorkRequestBuilder<BackgroundSyncWorker>().build()
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                WORK_NAME_IMMEDIATE,
+                ExistingWorkPolicy.REPLACE,
+                request,
+            )
+        }
+
+        fun enqueueNetworkRetry(context: Context) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .build()
+            val request = OneTimeWorkRequestBuilder<BackgroundSyncWorker>()
+                .setConstraints(constraints)
+                .build()
+            WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+                WORK_NAME_NETWORK_RETRY,
+                ExistingWorkPolicy.REPLACE,
+                request,
+            )
+        }
+
+        internal fun clearPendingTaskToggles(context: Context, maxTimestampMs: Long) {
+            val prefs = context.getSharedPreferences(
+                TasksWidgetContract.PREFERENCES,
+                Context.MODE_PRIVATE,
+            )
+            val raw = prefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]"
+            val remaining = JSONArray()
+            runCatching {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    if (obj.optLong("updatedAtMs", 0L) > maxTimestampMs) {
+                        remaining.put(obj)
+                    }
+                }
+            }
+            prefs.edit()
+                .putString(TasksWidgetContract.KEY_PENDING_TOGGLES, remaining.toString())
+                .apply()
+        }
+    }
+}

@@ -3,6 +3,7 @@ package com.abhishek.zeta.zeta
 internal object TasksWidgetContract {
     const val PREFERENCES = "zeta_tasks_widget"
     const val KEY_TASKS = "tasks"
+    const val KEY_PENDING_TOGGLES = "pending_toggles"
     const val KEY_SECONDARY_CONTAINER = "secondary_container"
     const val KEY_ON_SECONDARY_CONTAINER = "on_secondary_container"
     const val KEY_TERTIARY_CONTAINER = "tertiary_container"

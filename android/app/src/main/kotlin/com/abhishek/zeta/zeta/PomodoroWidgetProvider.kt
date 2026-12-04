@@ -48,8 +48,12 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
         } else if (action == PomodoroWidgetContract.BROADCAST_WIDGET_CLICK) {
             val widgetAction = intent.getStringExtra(PomodoroWidgetContract.EXTRA_ACTION) ?: return
             val channel = MainActivity.activePomodoroWidgetChannel
-            if (widgetAction != PomodoroWidgetContract.ACTION_OPEN_POMODORO && channel != null) {
-                channel.invokeMethod("onPomodoroWidgetAction", widgetAction)
+            if (widgetAction != PomodoroWidgetContract.ACTION_OPEN_POMODORO) {
+                if (channel != null) {
+                    channel.invokeMethod("onPomodoroWidgetAction", widgetAction)
+                } else {
+                    PomodoroNotificationService.dispatchWidgetControl(context, widgetAction)
+                }
                 return
             }
             val launchIntent = Intent(context, MainActivity::class.java).apply {

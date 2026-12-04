@@ -463,6 +463,12 @@ class MainActivity : FlutterFragmentActivity() {
                     result.success(initialWidgetAction)
                     initialWidgetAction = null
                 }
+                "consumePendingTaskToggles" -> {
+                    val prefs = getSharedPreferences(TasksWidgetContract.PREFERENCES, MODE_PRIVATE)
+                    val raw = prefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]"
+                    prefs.edit().putString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]").apply()
+                    result.success(raw)
+                }
                 "updateWidget" -> {
                     val args = call.arguments as? Map<*, *>
                     if (args == null) {

@@ -148,6 +148,16 @@ class PomodoroNotificationService : Service() {
                 postNotification(asForeground = !isForegroundStarted)
                 notifyDartStateChanged()
             }
+            "reset" -> {
+                stopTicker()
+                state.isRunning = false
+                state.timeLeftSeconds = state.totalDurationSeconds
+                state.targetEndEpochMs = 0L
+                persistNativeState(stopped = false)
+                syncWidgetFromState()
+                postNotification(asForeground = !isForegroundStarted)
+                notifyDartStateChanged()
+            }
             "stop" -> {
                 persistNativeState(stopped = true)
                 stopServiceAndClear(clearPending = false)
@@ -219,6 +229,9 @@ class PomodoroNotificationService : Service() {
         syncWidgetFromState()
         postNotification(asForeground = false)
         notifyDartStateChanged()
+        if (MainActivity.activePomodoroNotificationChannel == null) {
+            BackgroundSyncWorker.enqueue(applicationContext)
+        }
     }
 
     private fun advanceQueue(autoStart: Boolean) {
@@ -692,6 +705,114 @@ class PomodoroNotificationService : Service() {
             )
             prefs.edit().putBoolean(KEY_HAS_PENDING_STATE, false).apply()
             return result
+        }
+
+        fun dispatchWidgetControl(context: Context, widgetAction: String) {
+            if (state.isActive) {
+                val control = when (widgetAction) {
+                    PomodoroWidgetContract.ACTION_TOGGLE_PLAY_PAUSE -> "toggle"
+                    PomodoroWidgetContract.ACTION_RESET -> "reset"
+                    PomodoroWidgetContract.ACTION_SKIP_NEXT -> "skip"
+                    else -> return
+                }
+                val intent = Intent(context, PomodoroNotificationService::class.java).apply {
+                    action = ACTION_CONTROL
+                    putExtra(EXTRA_CONTROL, control)
+                }
+                context.startService(intent)
+                return
+            }
+
+            val widgetPrefs = context.getSharedPreferences(
+                PomodoroWidgetContract.PREFERENCES,
+                MODE_PRIVATE,
+            )
+            val nativePrefs = context.getSharedPreferences(PREFS_NATIVE_SYNC, MODE_PRIVATE)
+
+            var isRunning = widgetPrefs.getBoolean(PomodoroWidgetContract.KEY_IS_RUNNING, false)
+            var totalDuration = widgetPrefs.getInt(PomodoroWidgetContract.KEY_TOTAL_DURATION_SECONDS, 1500)
+                .coerceAtLeast(1)
+            var timeLeft = widgetPrefs.getInt(PomodoroWidgetContract.KEY_TIME_LEFT_SECONDS, totalDuration)
+                .coerceIn(0, totalDuration)
+            var targetEnd = widgetPrefs.getLong(PomodoroWidgetContract.KEY_TARGET_END_EPOCH_MS, 0L)
+            var mode = widgetPrefs.getString(PomodoroWidgetContract.KEY_MODE, "focus") ?: "focus"
+            var modeLabel = widgetPrefs.getString(PomodoroWidgetContract.KEY_MODE_LABEL, "Focus") ?: "Focus"
+            var sessionIndex = nativePrefs.getInt(EXTRA_SESSION_INDEX, 0)
+
+            when (widgetAction) {
+                PomodoroWidgetContract.ACTION_TOGGLE_PLAY_PAUSE -> {
+                    if (isRunning) {
+                        if (targetEnd > 0L) {
+                            val remaining = ((targetEnd - System.currentTimeMillis() + 999L) / 1000L).toInt()
+                            timeLeft = remaining.coerceIn(0, totalDuration)
+                        }
+                        isRunning = false
+                        targetEnd = 0L
+                    } else {
+                        if (timeLeft <= 0) timeLeft = totalDuration
+                        isRunning = true
+                        targetEnd = System.currentTimeMillis() + timeLeft * 1000L
+                    }
+                }
+                PomodoroWidgetContract.ACTION_RESET -> {
+                    isRunning = false
+                    timeLeft = totalDuration
+                    targetEnd = 0L
+                }
+                PomodoroWidgetContract.ACTION_SKIP_NEXT -> {
+                    isRunning = false
+                    targetEnd = 0L
+                    sessionIndex += 1
+                    if (mode == "focus") {
+                        mode = "shortBreak"
+                        modeLabel = "Short break"
+                        totalDuration = 5 * 60
+                    } else {
+                        mode = "focus"
+                        modeLabel = "Focus"
+                        totalDuration = 25 * 60
+                    }
+                    timeLeft = totalDuration
+                }
+                else -> return
+            }
+
+            val elapsed = (totalDuration - timeLeft).coerceIn(0, totalDuration)
+            widgetPrefs.edit()
+                .putBoolean(PomodoroWidgetContract.KEY_IS_RUNNING, isRunning)
+                .putInt(PomodoroWidgetContract.KEY_TIME_LEFT_SECONDS, timeLeft)
+                .putInt(PomodoroWidgetContract.KEY_ELAPSED_SECONDS, elapsed)
+                .putInt(PomodoroWidgetContract.KEY_TOTAL_DURATION_SECONDS, totalDuration)
+                .putLong(PomodoroWidgetContract.KEY_TARGET_END_EPOCH_MS, targetEnd)
+                .putString(PomodoroWidgetContract.KEY_MODE, mode)
+                .putString(PomodoroWidgetContract.KEY_MODE_LABEL, modeLabel)
+                .apply()
+
+            nativePrefs.edit()
+                .putBoolean(KEY_HAS_PENDING_STATE, true)
+                .putBoolean(KEY_STOPPED, false)
+                .putBoolean(EXTRA_IS_RUNNING, isRunning)
+                .putInt(EXTRA_SESSION_INDEX, sessionIndex)
+                .putInt(EXTRA_TIME_LEFT, timeLeft)
+                .putInt(EXTRA_TOTAL_DURATION, totalDuration)
+                .putLong(EXTRA_TARGET_END_MS, targetEnd)
+                .apply()
+
+            PomodoroWidgetProvider.updateAllWidgets(context)
+
+            if (isRunning) {
+                val serviceIntent = Intent(context, PomodoroNotificationService::class.java).apply {
+                    putExtra(EXTRA_IS_RUNNING, true)
+                    putExtra(EXTRA_MODE, mode)
+                    putExtra(EXTRA_TIME_LEFT, timeLeft)
+                    putExtra(EXTRA_TOTAL_DURATION, totalDuration)
+                    putExtra(EXTRA_TARGET_END_MS, targetEnd)
+                    putExtra(EXTRA_SESSION_INDEX, sessionIndex)
+                    putExtra(EXTRA_TOTAL_SESSIONS, 4)
+                    putExtra(EXTRA_PROGRESS_MODE, "session")
+                }
+                androidx.core.content.ContextCompat.startForegroundService(context, serviceIntent)
+            }
         }
     }
 }

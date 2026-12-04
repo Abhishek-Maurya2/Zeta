@@ -1,0 +1,209 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:uuid/uuid.dart';
+
+import '../database/account_scope.dart';
+import '../database/daos/session_dao.dart';
+import '../database/daos/task_dao.dart';
+import '../database/database_provider.dart';
+import '../models/pomodoro.dart';
+import 'android_tasks_widget_service.dart';
+import 'network_service.dart';
+import 'pomodoro_sync_service.dart';
+import 'preferences_service.dart';
+import 'supabase_service.dart';
+import 'supabase_sync_service.dart';
+
+const MethodChannel _bgChannel = MethodChannel('zeta/background_sync');
+
+/// Headless Dart entrypoint launched by Android WorkManager (`BackgroundSyncWorker`)
+/// when widget or notification actions occur while the main app is closed.
+@pragma('vm:entry-point')
+Future<void> backgroundSyncMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  var needsRetry = false;
+  try {
+    await PreferencesService.instance.init();
+    DatabaseProvider.instance.init();
+
+    final supabase = SupabaseService();
+    try {
+      await supabase.init();
+    } catch (e) {
+      debugPrint('backgroundSyncMain: SupabaseService.init warning: $e');
+    }
+    AccountScope.userId = supabase.currentUser?.id;
+
+    final db = DatabaseProvider.instance.db;
+    final taskDao = TaskDao(db);
+    final sessionDao = SessionDao(db);
+
+    // 1. Drain pending Tasks widget toggles into Drift + SyncOutboxDao
+    final rawToggles =
+        await _bgChannel.invokeMethod<String>('getPendingTaskToggles') ?? '[]';
+    final toggles = decodePendingTaskToggles(rawToggles);
+    if (toggles.isNotEmpty) {
+      final maxTimestampMs = await applyPendingTaskToggles(
+        taskDao: taskDao,
+        toggles: toggles,
+      );
+      await _bgChannel.invokeMethod<void>(
+        'clearPendingTaskToggles',
+        maxTimestampMs,
+      );
+
+      final updatedTasks = await taskDao.getActiveTasks();
+      final rowsJson = jsonEncode(
+        AndroidTasksWidgetService.buildTaskRowsPayload(updatedTasks),
+      );
+      await _bgChannel.invokeMethod<void>('refreshTasksWidget', rowsJson);
+    }
+
+    // 2. Drain pending completed Pomodoro sessions into Drift + SyncOutboxDao
+    final rawSessions = await _bgChannel.invokeMethod<List<dynamic>>(
+      'consumePendingPomodoroSessions',
+    );
+    if (rawSessions != null && rawSessions.isNotEmpty) {
+      await applyPendingPomodoroSessions(
+        sessionDao: sessionDao,
+        rawSessions: rawSessions,
+      );
+    }
+
+    // 3. Push queued outbox changes to Supabase when online & authenticated
+    await NetworkService().checkConnectivity();
+    if (supabase.isInitialized && supabase.isAuthenticated) {
+      if (!NetworkService().isOnline) {
+        needsRetry = true;
+      } else {
+        final taskSync = SupabaseSyncService();
+        taskSync.getTaskForSync = taskDao.getTaskById;
+        await taskSync.processPendingQueue();
+
+        final pomodoroSync = PomodoroSyncService();
+        pomodoroSync.getSessionForSync = sessionDao.getSession;
+        await pomodoroSync.processPendingQueue();
+
+        final outbox = DatabaseProvider.instance.syncOutboxDao;
+        final userId = supabase.effectiveUserId;
+        final remainingTasks = await outbox.pendingForAccount(
+          userId,
+          feature: 'tasks',
+        );
+        final remainingPomodoro = await outbox.pendingForAccount(
+          userId,
+          feature: 'pomodoro',
+        );
+        if (remainingTasks.isNotEmpty || remainingPomodoro.isNotEmpty) {
+          needsRetry = true;
+        }
+      }
+    }
+  } catch (e, st) {
+    debugPrint('backgroundSyncMain error: $e\n$st');
+    needsRetry = true;
+  } finally {
+    try {
+      await _bgChannel.invokeMethod<void>('completeSync', {
+        'needsRetry': needsRetry,
+      });
+    } catch (_) {}
+  }
+}
+
+class PendingWidgetTaskToggle {
+  final String taskId;
+  final bool completed;
+  final int updatedAtMs;
+
+  const PendingWidgetTaskToggle({
+    required this.taskId,
+    required this.completed,
+    required this.updatedAtMs,
+  });
+}
+
+List<PendingWidgetTaskToggle> decodePendingTaskToggles(String rawJson) {
+  try {
+    final decoded = jsonDecode(rawJson);
+    if (decoded is! List) return const [];
+    final result = <PendingWidgetTaskToggle>[];
+    for (final item in decoded) {
+      if (item is! Map) continue;
+      final taskId = item['taskId']?.toString() ?? '';
+      if (taskId.isEmpty) continue;
+      final completed = item['completed'] == true;
+      final updatedAtMs = (item['updatedAtMs'] as num?)?.toInt() ?? 0;
+      result.add(
+        PendingWidgetTaskToggle(
+          taskId: taskId,
+          completed: completed,
+          updatedAtMs: updatedAtMs,
+        ),
+      );
+    }
+    return result;
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Applies [toggles] to [taskDao] via `upsertTaskAndQueue`, returning the
+/// maximum `updatedAtMs` processed so callers can clear only processed entries.
+Future<int> applyPendingTaskToggles({
+  required TaskDao taskDao,
+  required List<PendingWidgetTaskToggle> toggles,
+}) async {
+  var maxTimestampMs = 0;
+  for (final toggle in toggles) {
+    if (toggle.updatedAtMs > maxTimestampMs) {
+      maxTimestampMs = toggle.updatedAtMs;
+    }
+    final existing = await taskDao.getTaskById(toggle.taskId);
+    if (existing == null) continue;
+
+    final updatedAt = toggle.updatedAtMs > 0
+        ? DateTime.fromMillisecondsSinceEpoch(toggle.updatedAtMs)
+        : DateTime.now();
+
+    if (existing.completed == toggle.completed &&
+        (!toggle.completed || existing.completedAt != null)) {
+      continue;
+    }
+
+    existing.completed = toggle.completed;
+    existing.updatedAt = updatedAt;
+    existing.completedAt = toggle.completed
+        ? (existing.completedAt ?? updatedAt)
+        : null;
+    await taskDao.upsertTaskAndQueue(existing);
+  }
+  return maxTimestampMs;
+}
+
+/// Persists native completed Pomodoro sessions into [sessionDao] and queues
+/// them in `SyncOutboxDao` for cloud sync.
+Future<void> applyPendingPomodoroSessions({
+  required SessionDao sessionDao,
+  required List<dynamic> rawSessions,
+}) async {
+  const uuid = Uuid();
+  for (final raw in rawSessions) {
+    if (raw is! Map) continue;
+    final mode = PomodoroMode.fromString(raw['mode']?.toString() ?? 'focus');
+    final minutes = (raw['minutes'] as num?)?.toInt() ?? 25;
+    final completedAt =
+        (raw['completedAt'] as num?)?.toInt() ??
+        DateTime.now().millisecondsSinceEpoch;
+    final session = PomodoroSessionLog(
+      id: uuid.v4(),
+      mode: mode,
+      minutes: minutes > 0 ? minutes : 1,
+      completedAt: completedAt,
+    );
+    await sessionDao.upsertSessionAndQueue(session);
+  }
+}

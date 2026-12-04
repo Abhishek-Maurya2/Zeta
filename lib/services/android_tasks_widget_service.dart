@@ -12,6 +12,7 @@ import '../pages/tasks/tasks_widget_customize_page.dart';
 import '../providers/navigation_provider.dart';
 import '../providers/task_provider.dart';
 import '../providers/theme_provider.dart';
+import '../services/background_sync_worker.dart';
 import '../services/preferences_service.dart';
 import '../utils/task_date_formatter.dart';
 
@@ -170,6 +171,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
       _themeProvider?.addListener(_onThemeChanged);
     }
 
+    await _drainPendingWidgetToggles();
     unawaited(_publishWidgetState());
     try {
       final action = await _channel.invokeMapMethod<String, dynamic>(
@@ -180,6 +182,39 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
       // The bridge only exists in the Android app build.
     } on PlatformException {
       // Keep the app usable if an older installed build lacks the bridge.
+    }
+  }
+
+  Future<void> _drainPendingWidgetToggles() async {
+    final taskProvider = _taskProvider;
+    if (taskProvider == null) return;
+    await taskProvider.loadFuture;
+
+    String rawToggles;
+    try {
+      rawToggles =
+          await _channel.invokeMethod<String>('consumePendingTaskToggles') ??
+          '[]';
+    } on MissingPluginException {
+      return;
+    } on PlatformException {
+      return;
+    }
+
+    final toggles = decodePendingTaskToggles(rawToggles);
+    if (toggles.isEmpty) return;
+
+    for (final toggle in toggles) {
+      Task? current;
+      for (final candidate in taskProvider.allTasks) {
+        if (candidate.id == toggle.taskId) {
+          current = candidate;
+          break;
+        }
+      }
+      if (current != null && current.completed != toggle.completed) {
+        taskProvider.toggleTask(toggle.taskId);
+      }
     }
   }
 
@@ -209,6 +244,16 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     unawaited(_publishWidgetState());
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(() async {
+        await _drainPendingWidgetToggles();
+        await _publishWidgetState();
+      }());
+    }
+  }
+
   Future<void> _handleWidgetAction(Map<String, dynamic> action) async {
     final context = _context;
     final taskProvider = _taskProvider;
@@ -231,7 +276,15 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
       return;
     }
     if (actionName == 'toggle' && taskId != null && taskId.isNotEmpty) {
+      // Clear any matching pending toggle queued by native onReceive since
+      // the live engine is handling it now, then refresh widget after brief
+      // checked feedback (~450ms).
+      unawaited(_drainPendingWidgetToggles());
       taskProvider.toggleTask(taskId);
+      _debounceTimer?.cancel();
+      _debounceTimer = Timer(const Duration(milliseconds: 450), () {
+        unawaited(_publishWidgetState());
+      });
       return;
     }
 
@@ -345,22 +398,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
       await taskProvider.loadFuture;
       if (!context.mounted) return;
 
-      final tasks = taskProvider.allTasks.where((task) => !task.completed).toList()
-        ..sort(_compareTasksForWidget);
-      final taskRows = tasks.map((task) {
-        final completedSubtasks = task.subtasks.where((s) => s.completed).length;
-        final subtasksLabel = task.subtasks.isEmpty
-            ? ''
-            : '$completedSubtasks/${task.subtasks.length}';
-        return {
-          'id': task.id,
-          'title': task.title,
-          'due': _formatDue(task),
-          'isDue': _isDueNowOrOverdue(task),
-          'subtasks': subtasksLabel,
-          'completed': task.completed,
-        };
-      }).toList();
+      final taskRows = buildTaskRowsPayload(taskProvider.allTasks);
 
       final config = getConfig();
       final themeMode = _themeProvider?.themeMode ?? ThemeMode.system;
@@ -455,7 +493,28 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     }
   }
 
-  bool _isDueNowOrOverdue(Task task) {
+  static List<Map<String, dynamic>> buildTaskRowsPayload(
+    Iterable<Task> allTasks,
+  ) {
+    final tasks = allTasks.where((task) => !task.completed).toList()
+      ..sort(_compareTasksForWidget);
+    return tasks.map((task) {
+      final completedSubtasks = task.subtasks.where((s) => s.completed).length;
+      final subtasksLabel = task.subtasks.isEmpty
+          ? ''
+          : '$completedSubtasks/${task.subtasks.length}';
+      return {
+        'id': task.id,
+        'title': task.title,
+        'due': _formatDue(task),
+        'isDue': _isDueNowOrOverdue(task),
+        'subtasks': subtasksLabel,
+        'completed': task.completed,
+      };
+    }).toList();
+  }
+
+  static bool _isDueNowOrOverdue(Task task) {
     final dueDate = task.dueDate?.trim();
     if (dueDate == null || dueDate.isEmpty) return false;
     final parsed = TaskDateFormatter.parse(dueDate);
@@ -466,7 +525,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     return !dueDay.isAfter(today);
   }
 
-  String _formatDue(Task task) {
+  static String _formatDue(Task task) {
     final hasDueDate = task.dueDate?.trim().isNotEmpty == true;
     final dueTime = task.dueTime?.trim();
     final hasDueTime = dueTime?.isNotEmpty == true;
@@ -483,7 +542,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     return TaskDateFormatter.formatString(task.dueDate!);
   }
 
-  int _compareTasksForWidget(Task a, Task b) {
+  static int _compareTasksForWidget(Task a, Task b) {
     final aDue = a.dueDate == null ? null : TaskDateFormatter.parse(a.dueDate!);
     final bDue = b.dueDate == null ? null : TaskDateFormatter.parse(b.dueDate!);
     if (aDue != null && bDue != null) {
