@@ -17,7 +17,7 @@ class PomodoroTimerControls extends StatelessWidget {
     final provider = context.read<PomodoroProvider>();
     final colorScheme = context.colorScheme;
     final isCompact = ZetaWindowSizeClass.of(context).isCompact;
-    final buttonHeight = isCompact ? 76.0 : 88.0;
+    final buttonHeight = isCompact ? 88.0 : 96.0;
 
     return SizedBox(
       height: buttonHeight,
@@ -48,7 +48,7 @@ class PomodoroTimerControls extends StatelessWidget {
           },
           actions: [
             M3EButtonGroupAction(
-              minWidth: 140,
+              minWidth: isCompact ? 120 :140,
               tooltip: isRunning ? 'Pause' : 'Start',
               icon: const Icon(
                 Icons.play_arrow_rounded,
@@ -72,7 +72,7 @@ class PomodoroTimerControls extends StatelessWidget {
                 fontWeight: FontWeight.bold,
                 size: 35,
               ),
-              minWidth: 96,
+              minWidth: isCompact ? 90 : 96,
               decoration: M3EButtonDecoration.styleFrom(
                 backgroundColor: colorScheme.secondaryContainer,
                 foregroundColor: colorScheme.onSecondaryContainer,
