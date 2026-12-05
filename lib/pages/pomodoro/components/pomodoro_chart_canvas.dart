@@ -474,7 +474,7 @@ class PomodoroChartCanvas extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final totalWidth = constraints.maxWidth;
-        const rightAxisWidth = 26.0;
+        const rightAxisWidth = 38.0;
         final availableWidth = math.max(120.0, totalWidth - rightAxisWidth);
 
         const labelAreaHeight = 24.0;
@@ -483,7 +483,7 @@ class PomodoroChartCanvas extends StatelessWidget {
 
         final showAvgLine = averageFocus > 0;
         final avgFraction = effectiveMax > 0
-            ? (averageFocus / effectiveMax).clamp(0.08, 0.92)
+            ? (averageFocus / effectiveMax).clamp(0.0, 0.92)
             : 0.0;
         final avgBottom = (avgFraction * barAreaHeight) + labelAreaHeight;
 
@@ -715,10 +715,14 @@ class PomodoroChartCanvas extends StatelessWidget {
 
               // ── Y-Axis Labels (Fixed on Right Side) ──
               Positioned(
-                top: -2,
+                top: 0,
                 right: 0,
+                width: rightAxisWidth,
                 child: Text(
                   formatAxisDuration(effectiveMax),
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  softWrap: false,
                   style: textTheme.labelSmall?.copyWith(
                     color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
                     fontSize: 10,
@@ -730,8 +734,12 @@ class PomodoroChartCanvas extends StatelessWidget {
                 Positioned(
                   bottom: (0.5 * barAreaHeight) + labelAreaHeight - 7,
                   right: 0,
+                  width: rightAxisWidth,
                   child: Text(
                     formatAxisDuration((effectiveMax / 2).round()),
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    softWrap: false,
                     style: textTheme.labelSmall?.copyWith(
                       color: colorScheme.onSurfaceVariant.withValues(
                         alpha: 0.5,
@@ -744,8 +752,12 @@ class PomodoroChartCanvas extends StatelessWidget {
               Positioned(
                 bottom: goalBottom - 7,
                 right: 0,
+                width: rightAxisWidth,
                 child: Text(
                   goalLabel,
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  softWrap: false,
                   style: textTheme.labelSmall?.copyWith(
                     color: colorScheme.primary,
                     fontWeight: FontWeight.w700,
@@ -758,8 +770,12 @@ class PomodoroChartCanvas extends StatelessWidget {
                 Positioned(
                   bottom: effectiveAvgLabelBottom,
                   right: 0,
+                  width: rightAxisWidth,
                   child: Text(
                     formatAxisDuration(averageFocus.round()),
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    softWrap: false,
                     style: textTheme.labelSmall?.copyWith(
                       color: colorScheme.secondary,
                       fontWeight: FontWeight.w600,
@@ -771,8 +787,12 @@ class PomodoroChartCanvas extends StatelessWidget {
               Positioned(
                 bottom: labelAreaHeight - 4,
                 right: 0,
+                width: rightAxisWidth,
                 child: Text(
                   '0',
+                  textAlign: TextAlign.right,
+                  maxLines: 1,
+                  softWrap: false,
                   style: textTheme.labelSmall?.copyWith(
                     color: colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
                     fontSize: 10,
@@ -842,12 +862,6 @@ class _HorizontalEndScrollViewState extends State<HorizontalEndScrollView> {
   @override
   void initState() {
     super.initState();
-    _scrollToEnd();
-  }
-
-  @override
-  void didUpdateWidget(covariant HorizontalEndScrollView oldWidget) {
-    super.didUpdateWidget(oldWidget);
     _scrollToEnd();
   }
 

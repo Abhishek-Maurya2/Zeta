@@ -139,10 +139,9 @@ class _PomodoroSessionListState extends State<PomodoroSessionList> {
             Flexible(
               child: Text(
                 'Recent Sessions',
-                style: textTheme.displaySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
+                style: textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
                   color: colorScheme.onSurface,
-                  fontSize: 25,
                 ),
                 overflow: TextOverflow.ellipsis,
               ),
@@ -253,7 +252,7 @@ class _PomodoroSessionListState extends State<PomodoroSessionList> {
                                     : M3EShapeKind.pill),
                           width: 40,
                           height: 40,
-                          color: colorScheme.onTertiary,
+                          color: colorScheme.tertiary,
                           child: Center(
                             child: Icon(
                               isFocus
@@ -261,8 +260,8 @@ class _PomodoroSessionListState extends State<PomodoroSessionList> {
                                   : (entry.mode == PomodoroMode.shortBreak
                                         ? Icons.coffee_rounded
                                         : Icons.hotel_rounded),
-                              size: 28,
-                              color: colorScheme.onTertiaryContainer,
+                              size: 20,
+                              color: colorScheme.onTertiary,
                             ),
                           ),
                         ),

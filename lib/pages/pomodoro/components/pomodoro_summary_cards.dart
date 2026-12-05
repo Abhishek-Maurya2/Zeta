@@ -226,33 +226,11 @@ class PomodoroSummaryCards extends StatelessWidget {
     );
     final totalSessionsCount = filteredSessions.length;
 
-    // Active days count
-    final daysMap = <String, int>{};
-    for (final e in filteredSessions) {
-      final ds = toLocalDateStr(
-        DateTime.fromMillisecondsSinceEpoch(e.completedAt),
-      );
-      daysMap[ds] = (daysMap[ds] ?? 0) + e.minutes;
-    }
-    final daysActive = daysMap.length;
-
-    // Contextual label for the third card
+    // Contextual label and value for the third card
     final String activeDaysLabel;
-    switch (range) {
-      case ChartRange.day:
-        activeDaysLabel = 'Hours Active';
-      case ChartRange.week:
-        activeDaysLabel = 'Active Days';
-      case ChartRange.month:
-        activeDaysLabel = 'Active Days';
-      case ChartRange.year:
-        activeDaysLabel = 'Active Days';
-    }
-
-    // For Day range, show active hours instead of active days
     final String activeDaysValue;
     if (range == ChartRange.day) {
-      // Count unique hours with focus activity
+      activeDaysLabel = 'Hours Active';
       final hoursSet = <int>{};
       for (final e in filteredSessions) {
         final d = DateTime.fromMillisecondsSinceEpoch(e.completedAt);
@@ -260,8 +238,47 @@ class PomodoroSummaryCards extends StatelessWidget {
       }
       activeDaysValue = '${hoursSet.length}h';
     } else {
-      activeDaysValue = '$daysActive days';
+      activeDaysLabel = 'Active Days';
+      final daysSet = <String>{};
+      for (final e in filteredSessions) {
+        daysSet.add(
+          toLocalDateStr(DateTime.fromMillisecondsSinceEpoch(e.completedAt)),
+        );
+      }
+      activeDaysValue = '${daysSet.length} days';
     }
+
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+
+    final totalFocusCard = _buildSummaryCard(
+      context: context,
+      backgroundColor: colorScheme.primaryContainer,
+      foregroundColor: colorScheme.onPrimaryContainer,
+      shapeKind: M3EShapeKind.cookie4Sided,
+      icon: Icons.timer_rounded,
+      value: formatDuration(totalFocusMinutes),
+      label: 'Total Focus',
+    );
+
+    final sessionsDoneCard = _buildSummaryCard(
+      context: context,
+      backgroundColor: colorScheme.surfaceContainerLowest,
+      foregroundColor: colorScheme.onSurface,
+      shapeKind: M3EShapeKind.clover8Leaf,
+      icon: Icons.checklist_rounded,
+      value: '$totalSessionsCount',
+      label: 'Sessions Done',
+    );
+
+    final activeDaysCard = _buildSummaryCard(
+      context: context,
+      backgroundColor: colorScheme.secondaryContainer,
+      foregroundColor: colorScheme.onSecondaryContainer,
+      shapeKind: M3EShapeKind.gem,
+      icon: Icons.calendar_today_rounded,
+      value: activeDaysValue,
+      label: activeDaysLabel,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -277,176 +294,118 @@ class PomodoroSummaryCards extends StatelessWidget {
             ),
           ),
         ),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Total Focus Time Card
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color:
-                          colorScheme.outlineVariant.withValues(alpha: 0.12),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isNarrow = constraints.maxWidth < 360 || textScale > 1.2;
+            if (!isNarrow) {
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: totalFocusCard),
+                    const SizedBox(width: 10),
+                    Expanded(child: sessionsDoneCard),
+                    const SizedBox(width: 10),
+                    Expanded(child: activeDaysCard),
+                  ],
+                ),
+              );
+            }
+
+            if (constraints.maxWidth >= 240 && textScale <= 1.6) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: totalFocusCard),
+                        const SizedBox(width: 10),
+                        Expanded(child: sessionsDoneCard),
+                      ],
                     ),
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      M3EShapeContainer(
-                        kind: M3EShapeKind.cookie4Sided,
-                        width: 45,
-                        height: 45,
-                        color: colorScheme.onPrimaryContainer,
-                        child: Center(
-                          child: Icon(
-                            Icons.timer_rounded,
-                            size: 25,
-                            color: colorScheme.primaryContainer,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        formatDuration(totalFocusMinutes),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: colorScheme.onPrimaryContainer,
-                          fontSize: 30,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        'Total Focus',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.labelLarge?.copyWith(
-                          color: colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+                  const SizedBox(height: 10),
+                  activeDaysCard,
+                ],
+              );
+            }
 
-              const SizedBox(width: 10),
-
-              // Completed Sessions Card
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: colorScheme.onTertiary.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color:
-                          colorScheme.outlineVariant.withValues(alpha: 0.12),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      M3EShapeContainer(
-                        kind: M3EShapeKind.clover8Leaf,
-                        width: 45,
-                        height: 45,
-                        color: colorScheme.onTertiaryContainer,
-                        child: Center(
-                          child: Icon(
-                            Icons.checklist_rounded,
-                            size: 25,
-                            color: colorScheme.tertiaryContainer,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        '$totalSessionsCount',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: colorScheme.onTertiaryContainer,
-                          fontSize: 30,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        'Sessions Done',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.labelLarge?.copyWith(
-                          color: colorScheme.onTertiaryContainer,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              const SizedBox(width: 10),
-
-              // Active Days / Hours Card
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: colorScheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color:
-                          colorScheme.outlineVariant.withValues(alpha: 0.12),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      M3EShapeContainer(
-                        kind: M3EShapeKind.gem,
-                        width: 45,
-                        height: 45,
-                        color: colorScheme.onSecondaryContainer,
-                        child: Center(
-                          child: Icon(
-                            Icons.calendar_today_rounded,
-                            size: 25,
-                            color: colorScheme.secondaryContainer,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        activeDaysValue,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.labelLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: colorScheme.onSecondaryContainer,
-                          fontSize: 30,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Text(
-                        activeDaysLabel,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.labelLarge?.copyWith(
-                          color: colorScheme.onSecondaryContainer,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                totalFocusCard,
+                const SizedBox(height: 10),
+                sessionsDoneCard,
+                const SizedBox(height: 10),
+                activeDaysCard,
+              ],
+            );
+          },
         ),
       ],
+    );
+  }
+
+  Widget _buildSummaryCard({
+    required BuildContext context,
+    required Color backgroundColor,
+    required Color foregroundColor,
+    required M3EShapeKind shapeKind,
+    required IconData icon,
+    required String value,
+    required String label,
+  }) {
+    final colorScheme = context.colorScheme;
+    final textTheme = context.textTheme;
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.12),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          M3EShapeContainer(
+            kind: shapeKind,
+            width: 45,
+            height: 45,
+            color: foregroundColor,
+            child: Center(
+              child: Icon(
+                icon,
+                size: 25,
+                color: backgroundColor,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            value,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: foregroundColor,
+            ),
+          ),
+          const SizedBox(height: 5),
+          Text(
+            label,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.labelLarge?.copyWith(
+              color: foregroundColor,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

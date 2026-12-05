@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../models/pomodoro.dart';
 import 'pomodoro_chart_canvas.dart';
+import 'pomodoro_formatters.dart';
 
 /// Hero stat widget displaying large total focus time, label, and detailed period breakdown chips.
 class PomodoroHeroStat extends StatelessWidget {
@@ -19,41 +20,6 @@ class PomodoroHeroStat extends StatelessWidget {
     required this.sessionLog,
   });
 
-  static String formatDuration(int minutes) {
-    if (minutes <= 0) return '0m';
-    final h = minutes ~/ 60;
-    final m = minutes % 60;
-    if (h > 0 && m > 0) return '${h}h ${m}m';
-    if (h > 0) return '${h}h';
-    return '${m}m';
-  }
-
-  static String toLocalDateStr(DateTime date) {
-    final y = date.year.toString().padLeft(4, '0');
-    final m = date.month.toString().padLeft(2, '0');
-    final d = date.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
-  }
-
-  static String monthName(int month) {
-    const months = [
-      '',
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return month >= 1 && month <= 12 ? months[month] : '';
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
@@ -64,9 +30,7 @@ class PomodoroHeroStat extends StatelessWidget {
     int minutesToDisplay = 0;
     String subtitle = 'focus today';
 
-    int? totalPeriodMinutes;
     int? peakDayMinutes;
-    String? periodBadgeLabel;
 
     if (range == ChartRange.day) {
       final target = now.add(Duration(days: offset));
@@ -81,10 +45,6 @@ class PomodoroHeroStat extends StatelessWidget {
       );
       minutesToDisplay = entries.fold<int>(0, (sum, e) => sum + e.minutes);
       subtitle = ds == todayStr ? 'focus today' : 'focus recorded';
-      totalPeriodMinutes = minutesToDisplay;
-      periodBadgeLabel = ds == todayStr
-          ? 'Today'
-          : '${target.day} ${monthName(target.month)}';
     } else if (range == ChartRange.week) {
       if (offset == 0) {
         final targetEndDay = DateTime(now.year, now.month, now.day);
@@ -108,7 +68,7 @@ class PomodoroHeroStat extends StatelessWidget {
               e.completedAt >= startMs &&
               e.completedAt <= endMs,
         );
-        totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
+        final totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
         minutesToDisplay = (totalPeriodMinutes / 7).round();
         subtitle = '/ day';
 
@@ -129,7 +89,6 @@ class PomodoroHeroStat extends StatelessWidget {
           maxDayMins = math.max(maxDayMins, dayMins);
         }
         peakDayMinutes = maxDayMins;
-        periodBadgeLabel = '7 days';
       } else {
         final startOfWeek = now
             .subtract(Duration(days: now.weekday % 7))
@@ -152,7 +111,7 @@ class PomodoroHeroStat extends StatelessWidget {
               ) &&
               e.mode == PomodoroMode.focus;
         });
-        totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
+        final totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
         minutesToDisplay = (totalPeriodMinutes / 7).round();
         subtitle = '/ day';
 
@@ -177,7 +136,6 @@ class PomodoroHeroStat extends StatelessWidget {
           maxDayMins = math.max(maxDayMins, dayMins);
         }
         peakDayMinutes = maxDayMins;
-        periodBadgeLabel = 'Week';
       }
     } else if (range == ChartRange.month) {
       if (offset == 0) {
@@ -202,10 +160,9 @@ class PomodoroHeroStat extends StatelessWidget {
               e.completedAt >= startMs &&
               e.completedAt <= endMs,
         );
-        totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
+        final totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
         minutesToDisplay = (totalPeriodMinutes / 28).round();
-        subtitle = '/day';
-        periodBadgeLabel = '4 weeks';
+        subtitle = '/ day';
       } else {
         final target = DateTime(now.year, now.month + offset, 1);
         final lastDay = DateTime(target.year, target.month + 1, 0).day;
@@ -215,10 +172,9 @@ class PomodoroHeroStat extends StatelessWidget {
               d.month == target.month &&
               e.mode == PomodoroMode.focus;
         });
-        totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
+        final totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
         minutesToDisplay = (totalPeriodMinutes / lastDay).round();
-        subtitle = '/day';
-        periodBadgeLabel = '${monthName(target.month)} ${target.year}';
+        subtitle = '/ day';
       }
     } else if (range == ChartRange.year) {
       if (offset == 0) {
@@ -242,17 +198,16 @@ class PomodoroHeroStat extends StatelessWidget {
           final d = DateTime.fromMillisecondsSinceEpoch(e.completedAt);
           return !d.isBefore(startMonth) && !d.isAfter(endMonth);
         });
-        totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
+        final totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
         minutesToDisplay = (totalPeriodMinutes / 365).round();
-        subtitle = '/day';
-        periodBadgeLabel = '12 months';
+        subtitle = '/ day';
       } else {
         final targetYear = now.year + offset;
         final entries = sessionLog.where((e) {
           final d = DateTime.fromMillisecondsSinceEpoch(e.completedAt);
           return d.year == targetYear && e.mode == PomodoroMode.focus;
         });
-        totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
+        final totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
         final daysCount =
             (DateTime(
               targetYear,
@@ -261,8 +216,7 @@ class PomodoroHeroStat extends StatelessWidget {
             ).difference(DateTime(targetYear, 1, 1)).inDays +
             1);
         minutesToDisplay = (totalPeriodMinutes / daysCount).round();
-        subtitle = '/day';
-        periodBadgeLabel = '$targetYear';
+        subtitle = '/ day';
       }
     }
 
@@ -291,20 +245,12 @@ class PomodoroHeroStat extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 6,
-          runSpacing: 8,
-          children: [
-            if (totalPeriodMinutes != null && totalPeriodMinutes > 0)
-              _StatChip(
-                icon: Icons.timer_outlined,
-                label: 'Total',
-                value: formatDuration(totalPeriodMinutes),
-                backgroundColor: colorScheme.secondary,
-                textColor: colorScheme.onSecondary,
-              ),
-            if (peakDayMinutes != null && peakDayMinutes > 0)
+        if (peakDayMinutes != null && peakDayMinutes > 0) ...[
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 6,
+            runSpacing: 8,
+            children: [
               _StatChip(
                 icon: Icons.bolt_rounded,
                 label: 'Peak',
@@ -312,16 +258,9 @@ class PomodoroHeroStat extends StatelessWidget {
                 backgroundColor: colorScheme.tertiary,
                 textColor: colorScheme.onTertiary,
               ),
-            if (periodBadgeLabel != null && range != ChartRange.day)
-              _StatChip(
-                icon: Icons.calendar_today_rounded,
-                label: 'Last',
-                value: periodBadgeLabel,
-                backgroundColor: colorScheme.primary,
-                textColor: colorScheme.onPrimary,
-              ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ],
     );
   }

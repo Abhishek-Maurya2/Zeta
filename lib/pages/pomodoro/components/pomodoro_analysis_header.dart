@@ -6,6 +6,7 @@ import '../../../theme/breakpoints.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 
 import 'pomodoro_chart_canvas.dart';
+import 'pomodoro_formatters.dart';
 import '../../../utils/haptics.dart';
 
 /// Top header for Pomodoro analysis pane:
@@ -25,32 +26,6 @@ class PomodoroAnalysisHeader extends StatelessWidget {
     required this.onRangeChanged,
     required this.onOffsetChanged,
   });
-
-  static String monthName(int month) {
-    const months = [
-      '',
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return month >= 1 && month <= 12 ? months[month] : '';
-  }
-
-  static String toLocalDateStr(DateTime date) {
-    final y = date.year.toString().padLeft(4, '0');
-    final m = date.month.toString().padLeft(2, '0');
-    final d = date.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
-  }
 
   String _formatPeriodTitle(DateTime now) {
     final todayStr = toLocalDateStr(now);
@@ -138,7 +113,9 @@ class PomodoroAnalysisHeader extends StatelessWidget {
                     if (states.contains(WidgetState.selected)) {
                       return colorScheme.onPrimary;
                     }
-                    return colorScheme.onTertiaryContainer;
+                    return isCompact
+                        ? colorScheme.onSecondaryContainer
+                        : colorScheme.onSurfaceVariant;
                   }),
                 ),
               );
@@ -170,17 +147,15 @@ class PomodoroAnalysisHeader extends StatelessWidget {
               expandedRatio: 0.35,
               selectedIndex: null,
               onSelectedIndexChanged: (idx) {
-                ZetaHaptics.light();
                 if (idx == 0) {
+                  ZetaHaptics.light();
                   onOffsetChanged(offset - 1);
-                } else if (idx == 1) {
-                  if (offset < 0) {
-                    onOffsetChanged(math.min(0, offset + 1));
-                  }
-                } else if (idx == 2) {
-                  if (offset != 0) {
-                    onOffsetChanged(0);
-                  }
+                } else if (idx == 1 && offset < 0) {
+                  ZetaHaptics.light();
+                  onOffsetChanged(math.min(0, offset + 1));
+                } else if (idx == 2 && offset != 0) {
+                  ZetaHaptics.light();
+                  onOffsetChanged(0);
                 }
               },
               actions: [
@@ -191,10 +166,10 @@ class PomodoroAnalysisHeader extends StatelessWidget {
                         .withValues(alpha: 0.5),
                     foregroundColor: colorScheme.onSurface,
                   ),
-                  minWidth: 43,
+                  minWidth: 44,
                   icon: const Icon(
                     Icons.chevron_left_rounded,
-                    size: 35,
+                    size: 24,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -205,11 +180,11 @@ class PomodoroAnalysisHeader extends StatelessWidget {
                         .withValues(alpha: 0.5),
                     foregroundColor: colorScheme.onSurface,
                   ),
-                  minWidth: 43,
+                  minWidth: 44,
                   icon: Icon(
                     Icons.chevron_right_rounded,
                     fontWeight: FontWeight.w600,
-                    size: 35,
+                    size: 24,
                     color: offset < 0
                         ? null
                         : colorScheme.onSurface.withValues(alpha: 0.38),
@@ -222,10 +197,11 @@ class PomodoroAnalysisHeader extends StatelessWidget {
                         .withValues(alpha: 0.5),
                     foregroundColor: colorScheme.onSurface,
                   ),
+                  minWidth: 44,
                   icon: Icon(
                     Icons.history_rounded,
                     fontWeight: FontWeight.w600,
-                    size: 25,
+                    size: 20,
                     color: offset != 0
                         ? null
                         : colorScheme.onSurface.withValues(alpha: 0.38),

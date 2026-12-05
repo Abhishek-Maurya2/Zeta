@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'package:material_3_expressive/material_3_expressive.dart';
+import '../../models/pomodoro.dart';
 import '../../providers/pomodoro_provider.dart';
 import 'components/pomodoro_chart_canvas.dart';
+import 'components/pomodoro_formatters.dart';
 import 'components/pomodoro_analysis_header.dart';
 import 'components/pomodoro_hero_stat.dart';
 import 'components/pomodoro_summary_cards.dart';
@@ -26,14 +28,13 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
 
   Widget _buildChartCard(
     BuildContext context,
-    PomodoroProvider provider,
+    PomodoroSettings settings,
+    List<PomodoroSessionLog> sessionLog,
     ColorScheme colorScheme,
     TextTheme textTheme,
   ) {
-    final settings = provider.settings;
-    final sessionLog = provider.sessionLog;
     final now = DateTime.now();
-    final todayStr = PomodoroChartCanvas.toLocalDateStr(now);
+    final todayStr = toLocalDateStr(now);
 
     final List<Map<String, dynamic>> items;
     final int goalValue;
@@ -42,7 +43,7 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
     switch (_range) {
       case ChartRange.day:
         goalValue = settings.dayBlockGoalMinutes;
-        goalLabel = PomodoroChartCanvas.formatDuration(goalValue);
+        goalLabel = formatDuration(goalValue);
         items = PomodoroChartCanvas.buildDayBlocks(
           sessionLog,
           now,
@@ -51,7 +52,7 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
         );
       case ChartRange.week:
         goalValue = settings.weekDailyGoalMinutes;
-        goalLabel = PomodoroChartCanvas.formatDuration(goalValue);
+        goalLabel = formatDuration(goalValue);
         items = PomodoroChartCanvas.buildWeekDays(
           sessionLog,
           now,
@@ -61,7 +62,7 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
         );
       case ChartRange.month:
         goalValue = settings.monthWeeklyGoalMinutes;
-        goalLabel = PomodoroChartCanvas.formatDuration(goalValue);
+        goalLabel = formatDuration(goalValue);
         items = PomodoroChartCanvas.buildMonthWeeks(
           sessionLog,
           now,
@@ -70,7 +71,7 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
         );
       case ChartRange.year:
         goalValue = settings.yearMonthlyGoalMinutes;
-        goalLabel = PomodoroChartCanvas.formatDuration(goalValue);
+        goalLabel = formatDuration(goalValue);
         items = PomodoroChartCanvas.buildYearMonths(
           sessionLog,
           now,
@@ -81,7 +82,7 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(0, 5, 10, 15),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLowest.withValues(alpha: 0.7),
         borderRadius: BorderRadius.circular(20),
@@ -92,7 +93,6 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
           // ── Header: Visual Legend & Set Goal Action ──
           Row(
             children: [
-              const SizedBox(width: 10),
               // Goal indicator
               Container(
                 width: 14,
@@ -157,11 +157,15 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
               // Set Goal Button
               M3EIconButton(
                 icon: const Icon(Icons.tune_rounded),
-                onPressed: () => PomodoroGoalSheet.show(context, provider),
+                tooltip: 'Set focus goals',
+                onPressed: () => PomodoroGoalSheet.show(
+                  context,
+                  context.read<PomodoroProvider>(),
+                ),
                 width: M3EIconButtonWidth.wide,
                 variant: M3EIconButtonVariant.filled,
-                size: M3EIconButtonSize.xs
-              )
+                size: M3EIconButtonSize.xs,
+              ),
             ],
           ),
 
@@ -182,8 +186,13 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
 
   @override
   Widget build(BuildContext context) {
-    final provider = context.watch<PomodoroProvider>();
-    final sessionLog = provider.sessionLog;
+    final data = context.select<
+        PomodoroProvider,
+        ({PomodoroSettings settings, List<PomodoroSessionLog> sessionLog})>(
+      (p) => (settings: p.settings, sessionLog: p.sessionLog),
+    );
+    final settings = data.settings;
+    final sessionLog = data.sessionLog;
     final colorScheme = context.colorScheme;
     final textTheme = context.textTheme;
 
@@ -226,7 +235,7 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
           const SizedBox(height: 25),
 
           // ─── Visual Chart Card ────────────────────────────────────
-          _buildChartCard(context, provider, colorScheme, textTheme),
+          _buildChartCard(context, settings, sessionLog, colorScheme, textTheme),
 
           const SizedBox(height: 35),
 
