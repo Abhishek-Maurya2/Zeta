@@ -82,9 +82,9 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
             R.id.widget_checkbox_touch,
             TasksWidgetProvider.fillInIntent(TasksWidgetContract.ACTION_TOGGLE, row.id),
         )
-        // Title area: edit action (opens the app with task edit sheet)
+        // Card area (outside checkbox): edit action (opens the app with task edit sheet)
         views.setOnClickFillInIntent(
-            R.id.widget_title_touch,
+            R.id.widget_task_row,
             TasksWidgetProvider.fillInIntent(TasksWidgetContract.ACTION_EDIT, row.id),
         )
         return views
