@@ -46,7 +46,7 @@ class PomodoroTimerPane extends StatelessWidget {
           ),
           M3EIconButton(
             variant: M3EIconButtonVariant.tonal,
-            tooltip: 'AOD',
+            tooltip: 'Ambient mode',
             icon: const Icon(Icons.fullscreen_rounded),
             onPressed: onToggleAod != null
                 ? () {

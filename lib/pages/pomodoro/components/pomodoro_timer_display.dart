@@ -1,4 +1,6 @@
-﻿import 'package:zeta/core/core.dart';
+﻿import 'dart:math' as math;
+
+import 'package:zeta/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
@@ -128,159 +130,171 @@ class _PomodoroTimerDisplayState extends State<PomodoroTimerDisplay>
       ),
     );
 
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+
     return Center(
-      child: SizedBox(
-        width: widget.size,
-        height: widget.size,
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            // Circular Wavy Progress Indicator (isolated repaint & hoisted theme)
-            M3ETheme(
-              data: wavyTheme,
-              child: RepaintBoundary(
-                child: AnimatedBuilder(
-                  animation: _progressController,
-                  builder: (context, _) {
-                    final displayProgress =
-                        _progressAnimation?.value ?? _currentProgress;
-                    return M3EProgressIndicator.circularWavy(
-                      value: displayProgress.clamp(0.0, 1.0),
-                      size: widget.size,
-                      strokeWidth: 15,
-                      wavelength: 50,
-                      trackStrokeWidth: 12,
-                      color: colorScheme.primary,
-                      trackColor: colorScheme.tertiaryContainer,
-                    );
-                  },
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final effectiveSize = constraints.maxWidth.isFinite
+              ? math.min(widget.size, constraints.maxWidth)
+              : widget.size;
+          final scale = widget.size > 0 ? effectiveSize / widget.size : 1.0;
+
+          return SizedBox(
+            width: effectiveSize,
+            height: effectiveSize,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Circular Wavy Progress Indicator (isolated repaint & hoisted theme)
+                M3ETheme(
+                  data: wavyTheme,
+                  child: RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: _progressController,
+                      builder: (context, _) {
+                        final displayProgress =
+                            _progressAnimation?.value ?? _currentProgress;
+                        return M3EProgressIndicator.circularWavy(
+                          value: displayProgress.clamp(0.0, 1.0),
+                          size: effectiveSize,
+                          strokeWidth: 15 * scale,
+                          wavelength: 50 * scale,
+                          trackStrokeWidth: 12 * scale,
+                          color: colorScheme.primary,
+                          trackColor: colorScheme.surfaceContainerHighest,
+                        );
+                      },
+                    ),
+                  ),
                 ),
-              ),
-            ),
 
-            // Inner Countdown Display (isolated repaint, play/pause transition hoisted above tick loop)
-            RepaintBoundary(
-              child: TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: isRunning ? 1.0 : 0.0),
-                duration: const Duration(milliseconds: 500),
-                curve: Curves.easeOutBack,
-                builder: (context, t, _) {
-                  final animatedWeight = (200.0 + (500.0 * t)).clamp(
-                    80.0,
-                    1000.0,
-                  );
-                  final animatedWidth = (140.0 + (80.0 * t)).clamp(
-                    100.0,
-                    180.0,
-                  );
-                  final animatedRoundness = (100.0 * t).clamp(0.0, 100.0);
-                  final dotSize = (6.0 + (2.0 * t)).clamp(4.0, 10.0);
-                  final dotRadius = (dotSize / 2) * t.clamp(0.0, 1.0);
+                // Inner Countdown Display (isolated repaint, play/pause transition hoisted above tick loop)
+                RepaintBoundary(
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(end: isRunning ? 1.0 : 0.0),
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 500),
+                    curve: Curves.easeOutBack,
+                    builder: (context, t, _) {
+                      final animatedWeight = (200.0 + (500.0 * t)).clamp(
+                        80.0,
+                        1000.0,
+                      );
+                      final animatedWidth = (140.0 + (80.0 * t)).clamp(
+                        100.0,
+                        180.0,
+                      );
+                      final animatedRoundness = (100.0 * t).clamp(0.0, 100.0);
+                      final dotSize =
+                          ((6.0 + (2.0 * t)).clamp(4.0, 10.0)) * scale;
+                      final dotRadius = (dotSize / 2) * t.clamp(0.0, 1.0);
 
-                  final textStyle = TextStyle(
-                    fontFamily: 'GoogleSansFlex',
-                    fontSize: 75,
-                    height: 1.0,
-                    color: colorScheme.tertiary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                    fontVariations: [
-                      FontVariation('wght', animatedWeight),
-                      FontVariation('wdth', animatedWidth),
-                      FontVariation('ROND', animatedRoundness),
-                    ],
-                  );
-
-                  const double leadingSlotWidth = 42.0;
-
-                  return AnimatedBuilder(
-                    animation: provider.tickNotifier,
-                    builder: (context, _) {
-                      final formattedTime = provider.formattedTime;
-                      final parts = formattedTime.split(':');
-                      final minutes = parts.isNotEmpty ? parts[0] : '00';
-                      final seconds = parts.length > 1 ? parts[1] : '00';
-
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Top Row: Timer Icon + Minutes (X MM)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              SizedBox(
-                                width: leadingSlotWidth,
-                                child: Center(
-                                  child: Icon(
-                                    Icons.timer_outlined,
-                                    size: 38,
-                                    color: colorScheme.tertiary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              RollingDigitsText(
-                                text: minutes,
-                                style: textStyle,
-                                countUp: isCountUp,
-                              ),
-                              const SizedBox(height: 25),
-                            ],
-                          ),
-                          const SizedBox(height: 6),
-                          // Bottom Row: Custom Colon Dots + Seconds (: ss)
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.center,
-                            children: [
-                              SizedBox(
-                                width: leadingSlotWidth,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Container(
-                                      width: dotSize,
-                                      height: dotSize,
-                                      decoration: BoxDecoration(
-                                        color: colorScheme.tertiary,
-                                        borderRadius: BorderRadius.circular(
-                                          dotRadius,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                    Container(
-                                      width: dotSize,
-                                      height: dotSize,
-                                      decoration: BoxDecoration(
-                                        color: colorScheme.tertiary,
-                                        borderRadius: BorderRadius.circular(
-                                          dotRadius,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              RollingDigitsText(
-                                text: seconds,
-                                style: textStyle,
-                                countUp: isCountUp,
-                              ),
-                              const SizedBox(height: 25),
-                            ],
-                          ),
+                      final textStyle = TextStyle(
+                        fontFamily: 'GoogleSansFlex',
+                        fontSize: 75 * scale,
+                        height: 1.0,
+                        color: colorScheme.tertiary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        fontVariations: [
+                          FontVariation('wght', animatedWeight),
+                          FontVariation('wdth', animatedWidth),
+                          FontVariation('ROND', animatedRoundness),
                         ],
                       );
+
+                      final leadingSlotWidth = 42.0 * scale;
+
+                      return AnimatedBuilder(
+                        animation: provider.tickNotifier,
+                        builder: (context, _) {
+                          final formattedTime = provider.formattedTime;
+                          final parts = formattedTime.split(':');
+                          final minutes = parts.isNotEmpty ? parts[0] : '00';
+                          final seconds = parts.length > 1 ? parts[1] : '00';
+
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Top Row: Timer Icon + Minutes (X MM)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: leadingSlotWidth,
+                                    child: Center(
+                                      child: Icon(
+                                        Icons.timer_outlined,
+                                        size: 38 * scale,
+                                        color: colorScheme.tertiary,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(width: 6 * scale),
+                                  RollingDigitsText(
+                                    text: minutes,
+                                    style: textStyle,
+                                    countUp: isCountUp,
+                                  ),
+                                ],
+                              ),
+                              SizedBox(height: 6 * scale),
+                              // Bottom Row: Custom Colon Dots + Seconds (: ss)
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: leadingSlotWidth,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Container(
+                                          width: dotSize,
+                                          height: dotSize,
+                                          decoration: BoxDecoration(
+                                            color: colorScheme.tertiary,
+                                            borderRadius: BorderRadius.circular(
+                                              dotRadius,
+                                            ),
+                                          ),
+                                        ),
+                                        SizedBox(height: 10 * scale),
+                                        Container(
+                                          width: dotSize,
+                                          height: dotSize,
+                                          decoration: BoxDecoration(
+                                            color: colorScheme.tertiary,
+                                            borderRadius: BorderRadius.circular(
+                                              dotRadius,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  SizedBox(width: 6 * scale),
+                                  RollingDigitsText(
+                                    text: seconds,
+                                    style: textStyle,
+                                    countUp: isCountUp,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      );
                     },
-                  );
-                },
-              ),
+                  ),
+                ),
+              ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

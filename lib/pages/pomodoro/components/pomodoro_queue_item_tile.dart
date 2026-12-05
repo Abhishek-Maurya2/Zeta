@@ -81,8 +81,7 @@ class PomodoroQueueItemTile extends StatelessWidget {
                   Flexible(
                     child: Text(
                       item.label,
-                      style: textTheme.labelLarge?.copyWith(
-                        fontSize: 20,
+                      style: textTheme.titleMedium?.copyWith(
                         fontWeight: isActive
                             ? FontWeight.w800
                             : FontWeight.w500,
@@ -141,11 +140,15 @@ class PomodoroQueueItemTile extends StatelessWidget {
         ),
 
         Icon(
-          isActive ? Icons.square_rounded : Icons.play_arrow_rounded,
+          isActive
+              ? (isRunning ? Icons.equalizer_rounded : Icons.play_arrow_rounded)
+              : Icons.play_arrow_rounded,
           size: 25,
-          color: isActive ? colorScheme.onTertiary : isPast
-              ? colorScheme.outlineVariant
-              : colorScheme.onTertiaryContainer,
+          color: isActive
+              ? colorScheme.onTertiary
+              : (isPast
+                    ? colorScheme.outlineVariant
+                    : colorScheme.onSurfaceVariant),
         ),
       ],
     );

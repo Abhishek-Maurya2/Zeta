@@ -56,6 +56,7 @@ class PomodoroQueuePane extends StatelessWidget {
               const SizedBox(width: 8),
               M3EIconButton(
                 icon: const Icon(Icons.tune_rounded),
+                tooltip: 'Cycle settings',
                 variant: M3EIconButtonVariant.filled,
                 width: M3EIconButtonWidth.wide,
                 onPressed: () => PomodoroSettingsSheet.show(context),
@@ -72,7 +73,9 @@ class PomodoroQueuePane extends StatelessWidget {
             children: [
               Flexible(
                 child: Text(
-                  'Session ${activeIndex + 1} of ${queue.length}',
+                  queue.isEmpty
+                      ? 'No sessions'
+                      : 'Session ${activeIndex + 1} of ${queue.length}',
                   style: textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w500,
@@ -81,28 +84,42 @@ class PomodoroQueuePane extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'Skip breaks',
-                    style: textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w500,
-                    ),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  provider.updateSettings(
+                    settings.copyWith(skipBreaks: !settings.skipBreaks),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
                   ),
-                  const SizedBox(width: 8),
-                  M3ESwitch(
-                    value: settings.skipBreaks,
-                    selectedIcon: const Icon(Icons.check_rounded),
-                    unselectedIcon: const Icon(Icons.close_rounded),
-                    onChanged: (val) {
-                      provider.updateSettings(
-                        settings.copyWith(skipBreaks: val),
-                      );
-                    },
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Skip breaks',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      M3ESwitch(
+                        value: settings.skipBreaks,
+                        selectedIcon: const Icon(Icons.check_rounded),
+                        unselectedIcon: const Icon(Icons.close_rounded),
+                        onChanged: (val) {
+                          provider.updateSettings(
+                            settings.copyWith(skipBreaks: val),
+                          );
+                        },
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ],
           ),
@@ -136,7 +153,11 @@ class PomodoroQueuePane extends StatelessWidget {
                   innerRadius: M3EListCardListTheme.defaultInnerRadius,
                 );
               },
-              onTap: (idx) => provider.jumpToSession(idx),
+              onTap: (idx) {
+                if (idx != activeIndex) {
+                  provider.jumpToSession(idx);
+                }
+              },
               itemBuilder: (context, idx) {
                 final item = queue[idx];
                 final isActive = idx == activeIndex;
