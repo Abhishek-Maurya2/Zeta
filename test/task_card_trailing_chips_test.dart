@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zeta/components/standard_chips.dart';
@@ -36,6 +37,7 @@ void main() {
                 task: task,
                 moveChipsToTrailing: moveChipsToTrailing ?? true,
                 titleMaxLines: titleMaxLines,
+                onTap: () {},
                 onToggleExpand: () {},
               ),
             ),
@@ -90,9 +92,13 @@ void main() {
     await tester.pumpWidget(buildTestCard(width: 1000, task: sampleTask));
     await tester.pumpAndSettle();
 
-    final cardInkWellFinder = find.byType(InkWell).first;
-    var inkWell = tester.widget<InkWell>(cardInkWellFinder);
-    expect(inkWell.hoverColor, isNull);
+    final cardTappableFinder = find.descendant(
+      of: find.byType(TaskCardItem),
+      matching: find.byType(M3ETappable),
+    ).first;
+    var tappable = tester.widget<M3ETappable>(cardTappableFinder);
+    expect(tappable.trackHover, isTrue);
+    expect(tappable.focusable, isTrue);
 
     // Move pointer over the subtasks chip
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
@@ -103,20 +109,20 @@ void main() {
     await gesture.moveTo(chipLocation);
     await tester.pumpAndSettle();
 
-    // While hovering over chips, card hoverColor should be transparent and canRequestFocus false
-    inkWell = tester.widget<InkWell>(cardInkWellFinder);
-    expect(inkWell.hoverColor, Colors.transparent);
-    expect(inkWell.canRequestFocus, isFalse);
+    // While hovering over chips, card hover tracking and focusability should be disabled
+    tappable = tester.widget<M3ETappable>(cardTappableFinder);
+    expect(tappable.trackHover, isFalse);
+    expect(tappable.focusable, isFalse);
 
     // Move pointer away from chips to title
     final titleLocation = tester.getCenter(find.text(sampleTask.title));
     await gesture.moveTo(titleLocation);
     await tester.pumpAndSettle();
 
-    // Hovering on title restores normal card hover
-    inkWell = tester.widget<InkWell>(cardInkWellFinder);
-    expect(inkWell.hoverColor, isNull);
-    expect(inkWell.canRequestFocus, isTrue);
+    // Hovering on title restores normal card hover and focusability
+    tappable = tester.widget<M3ETappable>(cardTappableFinder);
+    expect(tappable.trackHover, isTrue);
+    expect(tappable.focusable, isTrue);
   });
 
   testWidgets('Compact screen (< 600dp) keeps chips below description and does not force title ellipsis',

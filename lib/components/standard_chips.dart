@@ -5,6 +5,7 @@ import 'package:material_symbols_icons/symbols.dart';
 import '../models/task.dart';
 import '../models/task_category.dart';
 import '../utils/date_time_utils.dart';
+import 'm3e_interactive_surface.dart';
 
 /// Reusable chip displaying a task's due date and time.
 /// Used in [TaskCardItem] and across task lists.
@@ -137,14 +138,11 @@ class TaskCategoryChip extends StatelessWidget {
       );
     }
 
-    return Material(
-      color: Colors.transparent,
+    return M3EInteractiveSurface(
       borderRadius: BorderRadius.circular(8),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap,
-        child: badge,
-      ),
+      pressedScale: 0.96,
+      onTap: onTap,
+      child: badge,
     );
   }
 }
@@ -216,8 +214,10 @@ class TaskSubtasksBadge extends StatelessWidget {
     final colorScheme = context.colorScheme;
     final completedCount = subtasks.where((s) => s.completed).length;
 
-    return InkWell(
+    return M3EInteractiveSurface(
       borderRadius: BorderRadius.circular(6),
+      pressedScale: 0.96,
+      stateLayerColor: colorScheme.onPrimaryContainer,
       onTap: onToggleExpand,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

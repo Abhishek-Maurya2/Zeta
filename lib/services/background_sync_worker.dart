@@ -1,7 +1,7 @@
 import 'dart:convert';
 
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:uuid/uuid.dart';
 
 import '../database/account_scope.dart';
@@ -10,6 +10,7 @@ import '../database/daos/session_dao.dart';
 import '../database/daos/task_dao.dart';
 import '../database/database_provider.dart';
 import '../models/pomodoro.dart';
+import 'android_pomodoro_widget_service.dart';
 import 'android_tasks_widget_service.dart';
 import 'network_service.dart';
 import 'pomodoro_sync_service.dart';
@@ -37,10 +38,38 @@ Future<void> runBackgroundSync() async {
       await supabase.init();
     } catch (e) {
       supabaseInitFailed = true;
-      needsRetry = true;
       debugPrint('backgroundSyncMain: SupabaseService.init warning: $e');
     }
     AccountScope.userId = supabase.currentUser?.id;
+
+    // 0. Refresh Tasks & Pomodoro widget palettes (e.g. after wallpaper change)
+    try {
+      final deviceAccentColor =
+          await _bgChannel.invokeMethod<int>('getDeviceAccentColor');
+      final prefs = PreferencesService.instance.prefs;
+      final themeModeName = prefs.getString('zeta_theme_mode');
+      final themeMode = ThemeMode.values.firstWhere(
+        (m) => m.name == themeModeName,
+        orElse: () => ThemeMode.system,
+      );
+      final tasksPayload =
+          AndroidTasksWidgetService.buildTasksWidgetPalettePayload(
+        config: AndroidTasksWidgetService.instance.getConfig(),
+        themeMode: themeMode,
+        deviceAccentColor: deviceAccentColor,
+      );
+      final pomodoroPayload = AndroidPomodoroWidgetService
+          .buildPomodoroWidgetPalettePayloadFromPrefs(
+        deviceAccentColor: deviceAccentColor,
+      );
+      await _bgChannel.invokeMethod<void>('updateWidgetPalettes', {
+        'tasks': tasksPayload,
+        'pomodoro': pomodoroPayload,
+        'deviceAccentColor': deviceAccentColor,
+      });
+    } catch (e) {
+      debugPrint('backgroundSyncMain: widget palette refresh warning: $e');
+    }
 
     final db = DatabaseProvider.instance.db;
     final taskDao = TaskDao(db);
@@ -87,11 +116,17 @@ Future<void> runBackgroundSync() async {
       }
     }
 
+    final hasPendingWork =
+        toggles.isNotEmpty || (rawSessions != null && rawSessions.isNotEmpty);
+    if (supabaseInitFailed && hasPendingWork) {
+      needsRetry = true;
+    }
+
     // 3. Push queued outbox changes to Supabase when online & authenticated
     await NetworkService().checkConnectivity();
     if (supabase.isInitialized && supabase.isAuthenticated) {
       if (!NetworkService().isOnline) {
-        needsRetry = true;
+        if (hasPendingWork) needsRetry = true;
       } else {
         final taskSync = SupabaseSyncService();
         taskSync.getTaskForSync = taskDao.getTaskById;

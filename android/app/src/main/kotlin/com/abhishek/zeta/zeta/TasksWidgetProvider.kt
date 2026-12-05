@@ -16,11 +16,23 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 class TasksWidgetProvider : AppWidgetProvider() {
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        BackgroundSyncWorker.scheduleWallpaperCheck(context)
+        checkAndEnqueuePaletteRefreshIfNeeded(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        BackgroundSyncWorker.cancelWallpaperCheckIfNoWidgets(context)
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
+        checkAndEnqueuePaletteRefreshIfNeeded(context)
         refresh(context, appWidgetManager, appWidgetIds)
     }
 
@@ -30,6 +42,7 @@ class TasksWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: android.os.Bundle,
     ) {
+        checkAndEnqueuePaletteRefreshIfNeeded(context)
         refresh(context, appWidgetManager, intArrayOf(appWidgetId))
     }
 
@@ -37,7 +50,10 @@ class TasksWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         when (intent.action) {
             Intent.ACTION_WALLPAPER_CHANGED,
-            Intent.ACTION_CONFIGURATION_CHANGED -> refreshAll(context)
+            Intent.ACTION_CONFIGURATION_CHANGED -> {
+                checkAndEnqueuePaletteRefreshIfNeeded(context)
+                refreshAll(context)
+            }
             ACTION_WIDGET_CLICK -> {
                 val widgetAction = intent.getStringExtra(TasksWidgetContract.EXTRA_ACTION) ?: return
                 val taskId = intent.getStringExtra(TasksWidgetContract.EXTRA_TASK_ID) ?: return
@@ -78,6 +94,12 @@ class TasksWidgetProvider : AppWidgetProvider() {
     companion object {
         internal const val ACTION_WIDGET_CLICK = "com.abhishek.zeta.WIDGET_CLICK"
 
+        internal fun checkAndEnqueuePaletteRefreshIfNeeded(context: Context) {
+            if (WidgetPaletteStore.hasDeviceAccentChanged(context)) {
+                BackgroundSyncWorker.enqueuePaletteRefresh(context)
+            }
+        }
+
         fun refreshAll(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, TasksWidgetProvider::class.java)
@@ -96,7 +118,7 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 tintBackground(views, R.id.widget_root, palette.bgColor)
                 views.setTextColor(R.id.widget_empty, palette.onSurfaceVariant)
                 views.setTextViewTextSize(R.id.widget_empty, android.util.TypedValue.COMPLEX_UNIT_SP, palette.metaFontSizeSp)
-                tintBackground(views, R.id.widget_add, palette.fabColor)
+                tintBackground(views, R.id.widget_add_bg, palette.fabColor)
                 views.setInt(R.id.widget_add, "setColorFilter", palette.fabOnColor)
 
                 val addIntent = widgetActionIntent(context, TasksWidgetContract.ACTION_CREATE)

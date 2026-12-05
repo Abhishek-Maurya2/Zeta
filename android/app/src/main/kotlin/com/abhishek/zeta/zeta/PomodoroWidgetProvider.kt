@@ -18,11 +18,23 @@ import org.json.JSONObject
 
 class PomodoroWidgetProvider : AppWidgetProvider() {
 
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        BackgroundSyncWorker.scheduleWallpaperCheck(context)
+        TasksWidgetProvider.checkAndEnqueuePaletteRefreshIfNeeded(context)
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        BackgroundSyncWorker.cancelWallpaperCheckIfNoWidgets(context)
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
+        TasksWidgetProvider.checkAndEnqueuePaletteRefreshIfNeeded(context)
         for (appWidgetId in appWidgetIds) {
             updateWidget(context, appWidgetManager, appWidgetId)
         }
@@ -35,6 +47,7 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
         newOptions: Bundle,
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        TasksWidgetProvider.checkAndEnqueuePaletteRefreshIfNeeded(context)
         updateWidget(context, appWidgetManager, appWidgetId)
     }
 
@@ -44,6 +57,7 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
         if (action == Intent.ACTION_WALLPAPER_CHANGED ||
             action == Intent.ACTION_CONFIGURATION_CHANGED
         ) {
+            TasksWidgetProvider.checkAndEnqueuePaletteRefreshIfNeeded(context)
             updateAllWidgets(context)
         } else if (action == PomodoroWidgetContract.BROADCAST_WIDGET_CLICK) {
             val widgetAction = intent.getStringExtra(PomodoroWidgetContract.EXTRA_ACTION) ?: return

@@ -17,7 +17,8 @@
         android:layout_height="24dp"
         android:clickable="true"
         android:contentDescription="Complete task"
-        android:focusable="true">
+        android:focusable="true"
+        android:foreground="@drawable/widget_state_layer_circle">
 
         <ImageView
             android:id="@+id/widget_checkbox"
@@ -42,6 +43,7 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:layout_weight="1"
+        android:background="@drawable/widget_state_layer_18dp"
         android:clickable="true"
         android:focusable="true"
         android:gravity="top"

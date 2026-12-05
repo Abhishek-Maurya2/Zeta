@@ -369,18 +369,71 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     await _publishWidgetState();
   }
 
-  Future<ColorScheme> buildWidgetColorScheme({
+  static ColorScheme buildWidgetColorSchemeFromAccent({
     required WidgetPaletteVariant variant,
     required Brightness brightness,
-  }) async {
-    final systemAccentValue = await _readDeviceAccentColor();
-    final seedColor = systemAccentValue != null
-        ? Color(systemAccentValue)
+    required int? deviceAccentColor,
+  }) {
+    final seedColor = deviceAccentColor != null
+        ? Color(deviceAccentColor)
         : const Color(0xFF6750A4);
     return ColorScheme.fromSeed(
       seedColor: seedColor,
       brightness: brightness,
       dynamicSchemeVariant: variant.schemeVariant,
+    );
+  }
+
+  static Map<String, Object> buildTasksWidgetPalettePayload({
+    required TasksWidgetConfig config,
+    required ThemeMode themeMode,
+    required int? deviceAccentColor,
+    String? tasksJson,
+  }) {
+    final systemBrightness =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    final activeBrightness = switch (themeMode) {
+      ThemeMode.dark => Brightness.dark,
+      ThemeMode.light => Brightness.light,
+      ThemeMode.system => systemBrightness,
+    };
+    final lightScheme = buildWidgetColorSchemeFromAccent(
+      variant: config.variant,
+      brightness: Brightness.light,
+      deviceAccentColor: deviceAccentColor,
+    );
+    final darkScheme = buildWidgetColorSchemeFromAccent(
+      variant: config.variant,
+      brightness: Brightness.dark,
+      deviceAccentColor: deviceAccentColor,
+    );
+    final lightPalette = _palettePayload(lightScheme, config);
+    final darkPalette = _palettePayload(darkScheme, config);
+    final activePalette =
+        activeBrightness == Brightness.dark ? darkPalette : lightPalette;
+
+    return <String, Object>{
+      'tasks': ?tasksJson,
+      'themeMode': themeMode.name,
+      'light': lightPalette,
+      'dark': darkPalette,
+      ...activePalette,
+      'titleFontSizeSp': config.titleFontSizeSp,
+      'metaFontSizeSp': config.metaFontSizeSp,
+    };
+  }
+
+  Future<ColorScheme> buildWidgetColorScheme({
+    required WidgetPaletteVariant variant,
+    required Brightness brightness,
+    int? deviceAccentColorOverride,
+  }) async {
+    final systemAccentValue =
+        deviceAccentColorOverride ?? await _readDeviceAccentColor();
+    return buildWidgetColorSchemeFromAccent(
+      variant: variant,
+      brightness: brightness,
+      deviceAccentColor: systemAccentValue,
     );
   }
 
@@ -422,37 +475,15 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
 
       final config = getConfig();
       final themeMode = _themeProvider?.themeMode ?? ThemeMode.system;
-      final systemBrightness =
-          WidgetsBinding.instance.platformDispatcher.platformBrightness;
-      final activeBrightness = switch (themeMode) {
-        ThemeMode.dark => Brightness.dark,
-        ThemeMode.light => Brightness.light,
-        ThemeMode.system => systemBrightness,
-      };
-      final lightScheme = await buildWidgetColorScheme(
-        variant: config.variant,
-        brightness: Brightness.light,
-      );
-      final darkScheme = await buildWidgetColorScheme(
-        variant: config.variant,
-        brightness: Brightness.dark,
-      );
+      final deviceAccentColor = await _readDeviceAccentColor();
       if (!context.mounted) return;
 
-      final lightPalette = _palettePayload(lightScheme, config);
-      final darkPalette = _palettePayload(darkScheme, config);
-      final activePalette =
-          activeBrightness == Brightness.dark ? darkPalette : lightPalette;
-
-      final payload = <String, Object>{
-        'tasks': jsonEncode(taskRows),
-        'themeMode': themeMode.name,
-        'light': lightPalette,
-        'dark': darkPalette,
-        ...activePalette,
-        'titleFontSizeSp': config.titleFontSizeSp,
-        'metaFontSizeSp': config.metaFontSizeSp,
-      };
+      final payload = buildTasksWidgetPalettePayload(
+        config: config,
+        themeMode: themeMode,
+        deviceAccentColor: deviceAccentColor,
+        tasksJson: jsonEncode(taskRows),
+      );
       await _channel.invokeMethod<void>('updateWidget', payload);
     } on MissingPluginException {
       // The bridge only exists in the Android app build.
@@ -467,7 +498,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     }
   }
 
-  Map<String, int> _palettePayload(
+  static Map<String, int> _palettePayload(
     ColorScheme scheme,
     TasksWidgetConfig config,
   ) {

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
     as flutter_localizations;
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart' hide ChangeNotifierProvider;
 import 'package:provider/provider.dart';
@@ -262,7 +263,10 @@ class _ZetaAppShell extends StatelessWidget {
                   data: mediaQueryData,
                   child: scaledChild,
                 );
-                return _AuthenticatedProvidersWrapper(child: mediaQuery);
+                return M3ETheme(
+                  data: M3EThemeData.fromMaterial(Theme.of(context)),
+                  child: _AuthenticatedProvidersWrapper(child: mediaQuery),
+                );
               },
             );
           },

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
 import '../theme/motion_tokens.dart';
+import 'm3e_interactive_surface.dart';
 
 /// Slide direction for enter/exit motion.
 enum ZetaToolbarSlideDirection {
@@ -306,26 +307,24 @@ class _ZetaFloatingToolbarState extends State<ZetaFloatingToolbar>
       );
     }
 
-    Widget button = Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: item.onPressed,
-        borderRadius: BorderRadius.circular(50),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOutCubic,
-          padding: EdgeInsets.symmetric(
-            horizontal: item.isSelected ? 14 : 10,
-            vertical: 8,
-          ),
-          decoration: BoxDecoration(
-            color: item.isSelected
-                ? colorScheme.surfaceContainerLowest.withValues(alpha: 0.35)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(50),
-          ),
-          child: content,
+    Widget button = M3EInteractiveSurface(
+      onTap: item.onPressed,
+      borderRadius: BorderRadius.circular(50),
+      pressedScale: 0.94,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        padding: EdgeInsets.symmetric(
+          horizontal: item.isSelected ? 14 : 10,
+          vertical: 8,
         ),
+        decoration: BoxDecoration(
+          color: item.isSelected
+              ? colorScheme.surfaceContainerLowest.withValues(alpha: 0.35)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(50),
+        ),
+        child: content,
       ),
     );
 

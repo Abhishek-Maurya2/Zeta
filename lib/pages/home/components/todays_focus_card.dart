@@ -2,6 +2,7 @@ import 'package:zeta/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../../components/m3e_interactive_surface.dart';
 import '../../../models/task.dart';
 import '../../../providers/task_provider.dart';
 import '../../../components/task_edit_pane.dart';
@@ -208,7 +209,10 @@ class TodaysFocusCard extends StatelessWidget {
                     outerRadius: 12,
                     itemBuilder: (context, index) {
                       final st = task!.subtasks[index];
-                      return InkWell(
+                      return M3EInteractiveSurface(
+                        borderRadius: BorderRadius.circular(12),
+                        pressedScale: 0.985,
+                        stateLayerColor: colorScheme.onTertiaryContainer,
                         onTap: () => taskProvider.toggleSubtask(
                           task!.id,
                           st.id,

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:provider/provider.dart';
 
+import '../../components/m3e_interactive_surface.dart';
 import '../../components/zeta_floating_toolbar.dart';
 import '../../components/task_edit_pane.dart';
 import '../../providers/navigation_provider.dart';
@@ -189,17 +190,27 @@ class _FloatingBottomNavState extends State<FloatingBottomNav>
                     border: const Border.fromBorderSide(BorderSide.none),
                     padding: EdgeInsets.zero,
                   ),
-                  child: FloatingActionButton(
-                    elevation: 0,
-                    hoverElevation: 0,
-                    focusElevation: 0,
-                    backgroundColor: Colors.transparent,
-                    foregroundColor: colorScheme.onTertiaryContainer,
-                    onPressed: () {
+                  child: M3EInteractiveSurface(
+                    pressedScale: 0.92,
+                    borderRadius: BorderRadius.circular(16),
+                    hoveredBorderRadius: BorderRadius.circular(20),
+                    pressedBorderRadius: BorderRadius.circular(24),
+                    stateLayerColor: colorScheme.onTertiaryContainer,
+                    semanticLabel: 'Create task',
+                    onTap: () {
                       ZetaHaptics.medium();
                       TaskEditPane.show(context);
                     },
-                    child: const Icon(Icons.add_rounded),
+                    child: SizedBox(
+                      width: 56,
+                      height: 56,
+                      child: Center(
+                        child: Icon(
+                          Icons.add_rounded,
+                          color: colorScheme.onTertiaryContainer,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -272,18 +283,19 @@ class ToolbarNavItem extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 1),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(80),
-          onTap: onTap,
-          child: isSelected
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(80),
-                  child: navItem,
-                )
-              : navItem,
-        ),
+      child: M3EInteractiveSurface(
+        borderRadius: BorderRadius.circular(50),
+        pressedScale: 0.94,
+        stateLayerColor: isSelected
+            ? colorScheme.onSurface
+            : colorScheme.onPrimaryContainer,
+        onTap: onTap,
+        child: isSelected
+            ? ClipRRect(
+                borderRadius: BorderRadius.circular(80),
+                child: navItem,
+              )
+            : navItem,
       ),
     );
   }

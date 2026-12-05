@@ -10,6 +10,7 @@ import '../providers/pomodoro_provider.dart';
 import '../providers/theme_provider.dart';
 import '../theme/app_theme.dart';
 import 'android_tasks_widget_service.dart';
+import 'preferences_service.dart';
 
 /// Keeps Android's adaptive Material 3 Expressive Pomodoro home-screen widget
 /// in sync with [PomodoroProvider] and handles widget button actions.
@@ -142,21 +143,14 @@ class AndroidPomodoroWidgetService with WidgetsBindingObserver {
 
       final themeProvider = _themeProvider;
       final themeMode = themeProvider?.themeMode ?? ThemeMode.system;
-      final systemBrightness =
-          WidgetsBinding.instance.platformDispatcher.platformBrightness;
-      final activeBrightness = switch (themeMode) {
-        ThemeMode.dark => Brightness.dark,
-        ThemeMode.light => Brightness.light,
-        ThemeMode.system => systemBrightness,
-      };
-
       final (lightScheme, darkScheme) = await _resolveColorSchemes(themeProvider);
       if (!context.mounted) return;
 
-      final lightPalette = _palettePayload(lightScheme);
-      final darkPalette = _palettePayload(darkScheme);
-      final activePalette =
-          activeBrightness == Brightness.dark ? darkPalette : lightPalette;
+      final palettePayload = _buildPaletteMap(
+        lightScheme: lightScheme,
+        darkScheme: darkScheme,
+        themeMode: themeMode,
+      );
 
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       final targetEndEpochMs = provider.isRunning
@@ -173,10 +167,7 @@ class AndroidPomodoroWidgetService with WidgetsBindingObserver {
         'mode': provider.mode.name,
         'modeLabel': provider.mode.label,
         'sessionTitle': provider.currentSession?.label ?? '',
-        'themeMode': themeMode.name,
-        'light': lightPalette,
-        'dark': darkPalette,
-        ...activePalette,
+        ...palettePayload,
       });
     } on MissingPluginException {
       // Bridge only exists in Android app builds.
@@ -189,6 +180,102 @@ class AndroidPomodoroWidgetService with WidgetsBindingObserver {
         unawaited(_publishWidgetState());
       }
     }
+  }
+
+  static Map<String, Object> buildPomodoroWidgetPalettePayloadFromPrefs({
+    required int? deviceAccentColor,
+  }) {
+    final prefs = PreferencesService.instance.prefs;
+    final themeModeName = prefs.getString('zeta_theme_mode');
+    final themeMode = ThemeMode.values.firstWhere(
+      (m) => m.name == themeModeName,
+      orElse: () => ThemeMode.system,
+    );
+    final useSystemColor = prefs.getBool('zeta_use_system_color') ?? false;
+    final seedRaw = prefs.getString('zeta_seed_color');
+    final seedInt = seedRaw != null ? int.tryParse(seedRaw) : null;
+    final seedColor = seedInt != null ? Color(seedInt) : const Color(0xFF6750A4);
+    final variantName = prefs.getString('zeta_scheme_variant');
+    final variant = M3EColorVariant.values.firstWhere(
+      (v) => v.name == variantName,
+      orElse: () => M3EColorVariant.expressive,
+    );
+    final cornerStyle = prefs.getString('zeta_corner_style') ?? 'expressive';
+    final highContrast = prefs.getBool('zeta_high_contrast') ?? false;
+
+    final (lightScheme, darkScheme) = _resolveColorSchemesSync(
+      useSystemColor: useSystemColor,
+      seedColor: seedColor,
+      variant: variant,
+      cornerStyle: cornerStyle,
+      highContrast: highContrast,
+      deviceAccentColor: deviceAccentColor,
+    );
+    return _buildPaletteMap(
+      lightScheme: lightScheme,
+      darkScheme: darkScheme,
+      themeMode: themeMode,
+    );
+  }
+
+  static (ColorScheme light, ColorScheme dark) _resolveColorSchemesSync({
+    required bool useSystemColor,
+    required Color seedColor,
+    required M3EColorVariant variant,
+    required String cornerStyle,
+    required bool highContrast,
+    required int? deviceAccentColor,
+  }) {
+    if (useSystemColor) {
+      final widgetVariant = switch (variant) {
+        M3EColorVariant.vibrant => WidgetPaletteVariant.vibrant,
+        M3EColorVariant.tonalSpot => WidgetPaletteVariant.tonalSpot,
+        M3EColorVariant.neutral => WidgetPaletteVariant.neutral,
+        _ => WidgetPaletteVariant.expressive,
+      };
+      return (
+        AndroidTasksWidgetService.buildWidgetColorSchemeFromAccent(
+          variant: widgetVariant,
+          brightness: Brightness.light,
+          deviceAccentColor: deviceAccentColor,
+        ),
+        AndroidTasksWidgetService.buildWidgetColorSchemeFromAccent(
+          variant: widgetVariant,
+          brightness: Brightness.dark,
+          deviceAccentColor: deviceAccentColor,
+        ),
+      );
+    }
+
+    return (
+      AppTheme.light(seedColor, variant, cornerStyle, highContrast).colorScheme,
+      AppTheme.dark(seedColor, variant, cornerStyle, highContrast).colorScheme,
+    );
+  }
+
+  static Map<String, Object> _buildPaletteMap({
+    required ColorScheme lightScheme,
+    required ColorScheme darkScheme,
+    required ThemeMode themeMode,
+  }) {
+    final systemBrightness =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    final activeBrightness = switch (themeMode) {
+      ThemeMode.dark => Brightness.dark,
+      ThemeMode.light => Brightness.light,
+      ThemeMode.system => systemBrightness,
+    };
+    final lightPalette = _palettePayload(lightScheme);
+    final darkPalette = _palettePayload(darkScheme);
+    final activePalette =
+        activeBrightness == Brightness.dark ? darkPalette : lightPalette;
+
+    return <String, Object>{
+      'themeMode': themeMode.name,
+      'light': lightPalette,
+      'dark': darkPalette,
+      ...activePalette,
+    };
   }
 
   Future<(ColorScheme light, ColorScheme dark)> _resolveColorSchemes(
@@ -229,7 +316,7 @@ class AndroidPomodoroWidgetService with WidgetsBindingObserver {
     return (light, dark);
   }
 
-  Map<String, int> _palettePayload(ColorScheme scheme) => {
+  static Map<String, int> _palettePayload(ColorScheme scheme) => {
     'surfaceContainer': scheme.surfaceContainerHigh.toARGB32(),
     'onSurface': scheme.onSurface.toARGB32(),
     'primaryContainer': scheme.primaryContainer.toARGB32(),

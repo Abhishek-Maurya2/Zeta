@@ -10,6 +10,7 @@ import '../theme/breakpoints.dart';
 import '../theme/motion_tokens.dart';
 import '../utils/haptics.dart';
 import 'attachment_chip.dart';
+import 'm3e_interactive_surface.dart';
 import 'standard_chips.dart';
 import 'task_subtasks_list.dart';
 
@@ -185,13 +186,18 @@ class _TaskCardItemState extends State<TaskCardItem> {
           onContextMenu?.call(details.globalPosition),
       onLongPressStart: (details) =>
           onContextMenu?.call(details.globalPosition),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(isSelected ? 50.0 : 16),
+      child: M3EInteractiveSurface(
         onTap: _isChipsHovered ? null : onTap,
-        hoverColor: _isChipsHovered ? Colors.transparent : null,
-        focusColor: _isChipsHovered ? Colors.transparent : null,
-        highlightColor: _isChipsHovered ? Colors.transparent : null,
-        canRequestFocus: !_isChipsHovered,
+        onLongPress: null,
+        keepInteractiveWrapper: onTap != null,
+        trackHover: !_isChipsHovered,
+        focusable: !_isChipsHovered,
+        pressedScale: _isChipsHovered ? 1.0 : 0.985,
+        borderRadius: BorderRadius.circular(isSelected ? 50.0 : 16),
+        hoveredBorderRadius: BorderRadius.circular(isSelected ? 50.0 : 16),
+        stateLayerColor: isSelected
+            ? colorScheme.onSecondaryContainer
+            : colorScheme.onSurface,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           child: Column(

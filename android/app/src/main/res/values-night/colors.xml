@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- M3E dark onSurface (#E6E0E9) state-layer opacities for home-screen widgets -->
+    <color name="widget_state_hover">#14E6E0E9</color>
+    <color name="widget_state_focus">#1AE6E0E9</color>
+    <color name="widget_state_pressed">#1FE6E0E9</color>
+    <color name="widget_state_ripple">#1FE6E0E9</color>
+</resources>

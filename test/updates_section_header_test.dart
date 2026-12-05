@@ -200,8 +200,8 @@ void main() {
 
       expect(find.text('Zeta'), findsOneWidget);
       expect(find.text('v1.8.2 (#12)'), findsOneWidget);
-      expect(find.text('Ready'), findsOneWidget);
-      expect(find.text('Software updates & release info'), findsOneWidget);
+      expect(find.text('Software updates'), findsOneWidget);
+      expect(find.text('GitHub Releases'), findsOneWidget);
       expect(find.text('Check for Updates'), findsOneWidget);
       expect(
         find.descendant(
@@ -242,7 +242,6 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Up to date'), findsOneWidget);
-      expect(find.text('You’re on the latest version'), findsOneWidget);
       expect(find.text('Last checked 4m ago'), findsOneWidget);
 
       final shapeContainer = tester.widget<M3EShapeContainer>(
@@ -263,8 +262,7 @@ void main() {
       await tester.pumpWidget(_wrapWithHarness(provider));
       await tester.pumpAndSettle();
 
-      expect(find.text('Update available'), findsOneWidget);
-      expect(find.text('Version 1.9.0 is available'), findsOneWidget);
+      expect(find.text('v1.9.0 available'), findsOneWidget);
       expect(find.text('Update to v1.9.0 (24.0 MB)'), findsOneWidget);
 
       final shapeContainer = tester.widget<M3EShapeContainer>(
@@ -295,9 +293,8 @@ void main() {
       await tester.pumpWidget(_wrapWithHarness(provider));
       await tester.pump();
 
-      expect(find.text('Downloading'), findsOneWidget);
-      expect(find.text('48%'), findsOneWidget);
-      expect(find.text('12.0 MB / 24.0 MB • 2.0 MB/s'), findsWidgets);
+      expect(find.text('Downloading v1.9.0'), findsOneWidget);
+      expect(find.text('48% • 12.0 MB / 24.0 MB • 2.0 MB/s'), findsOneWidget);
       expect(find.byType(M3EProgressIndicator), findsOneWidget);
       expect(find.text('Cancel'), findsOneWidget);
 
@@ -319,8 +316,7 @@ void main() {
       await tester.pumpWidget(_wrapWithHarness(provider));
       await tester.pumpAndSettle();
 
-      expect(find.text('Ready to install'), findsOneWidget);
-      expect(find.text('v1.9.0 is ready to install'), findsOneWidget);
+      expect(find.text('v1.9.0 ready to install'), findsOneWidget);
       expect(find.text('Install v1.9.0'), findsOneWidget);
       expect(find.text('Redownload'), findsOneWidget);
 
@@ -342,9 +338,9 @@ void main() {
       await tester.pumpWidget(_wrapWithHarness(provider));
       await tester.pump();
 
-      expect(find.text('Checking'), findsOneWidget);
+      expect(find.text('Checking for updates'), findsOneWidget);
       expect(find.byType(M3ELoadingIndicator), findsOneWidget);
-      expect(find.text('Checking GitHub releases…'), findsOneWidget);
+      expect(find.text('Checking…'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -359,8 +355,7 @@ void main() {
       await tester.pumpWidget(_wrapWithHarness(provider));
       await tester.pumpAndSettle();
 
-      expect(find.text('Check failed'), findsOneWidget);
-      expect(find.text('Couldn’t check for updates'), findsOneWidget);
+      expect(find.text('Update check failed'), findsOneWidget);
       expect(
         find.text('Network timeout while checking releases'),
         findsOneWidget,
@@ -416,7 +411,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Redownload & Install'));
+      await tester.tap(find.text('Reinstall Latest'));
       await tester.pump();
       expect(provider.redownloadCalls, 1);
 
@@ -429,6 +424,63 @@ void main() {
       await tester.pump();
       expect(provider.autoCheck, isTrue);
       expect(toasts.last, 'Automatic update checks enabled');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+        'centers footer dock actions and hides duplicate Reinstall Latest when update is available or downloaded',
+        (tester) async {
+      final provider = _FakeUpdateProvider()
+        ..configure(
+          status: UpdateStatus.idle,
+          updateInfo: _sampleInfo(),
+        );
+
+      await tester.pumpWidget(_wrapWithHarness(provider));
+      await tester.pumpAndSettle();
+
+      final dockRect = tester.getRect(find.byType(M3ECard).at(1));
+      final buttonRect = tester.getRect(find.text('Check for Updates'));
+      expect(
+        (buttonRect.center.dx - dockRect.center.dx).abs(),
+        lessThan(24.0),
+      );
+      expect(find.text('Reinstall Latest'), findsOneWidget);
+
+      provider.configure(
+        status: UpdateStatus.updateAvailable,
+        updateInfo: _sampleInfo(),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Reinstall Latest'), findsNothing);
+
+      provider.configure(
+        status: UpdateStatus.downloaded,
+        updateInfo: _sampleInfo(),
+        downloadedFilePath: '/tmp/zeta-v1.9.0.apk',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Reinstall Latest'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('surfaces installer error message in downloaded state',
+        (tester) async {
+      final provider = _FakeUpdateProvider()
+        ..configure(
+          status: UpdateStatus.downloaded,
+          updateInfo: _sampleInfo(),
+          downloadedFilePath: '/tmp/zeta-v1.9.0.apk',
+          errorMessage: 'Failed to launch installer: Permission denied',
+        );
+
+      await tester.pumpWidget(_wrapWithHarness(provider));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Failed to launch installer: Permission denied'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
   });

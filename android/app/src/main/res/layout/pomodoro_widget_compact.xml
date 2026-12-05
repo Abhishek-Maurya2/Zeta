@@ -38,6 +38,9 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:clickable="true"
+            android:focusable="true"
+            android:foreground="@drawable/widget_state_layer_16dp"
             android:paddingHorizontal="6dp">
 
             <Chronometer
@@ -71,7 +74,7 @@
             android:layout_width="36dp"
             android:layout_height="36dp"
             android:layout_marginEnd="6dp"
-            android:background="@android:color/transparent"
+            android:background="@drawable/widget_state_layer_pill"
             android:contentDescription="Reset timer"
             android:padding="7dp"
             android:scaleType="fitCenter"
@@ -94,7 +97,7 @@
                 android:id="@+id/pomodoro_btn_play_pause"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:background="@android:color/transparent"
+                android:background="@drawable/widget_state_layer_18dp"
                 android:contentDescription="Play or Pause"
                 android:padding="9dp"
                 android:scaleType="fitCenter"

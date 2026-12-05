@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:zeta/core/core.dart';
 
+import '../../components/m3e_interactive_surface.dart';
 import '../../models/pomodoro.dart';
 import '../../providers/navigation_provider.dart';
 import '../../providers/pomodoro_provider.dart';
@@ -117,9 +118,11 @@ class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
     bool isRunning,
     Color fgColor,
   ) {
-    return GestureDetector(
+    return M3EInteractiveSurface(
       key: const ValueKey('pomodoro_pill_timer'),
-      behavior: HitTestBehavior.opaque,
+      borderRadius: BorderRadius.circular(50),
+      pressedScale: 0.95,
+      stateLayerColor: fgColor,
       onTap: navProvider == null
           ? null
           : () {

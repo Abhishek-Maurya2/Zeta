@@ -79,6 +79,7 @@ class GlassButton extends StatelessWidget {
     final decoration = M3EButtonDecoration(
       backgroundColor: WidgetStatePropertyAll(background),
       foregroundColor: WidgetStatePropertyAll(foreground),
+      overlayColor: M3EStateLayer.overlayColor(foreground),
       elevation: const WidgetStatePropertyAll(0),
       shadowColor: const WidgetStatePropertyAll(Colors.transparent),
     );

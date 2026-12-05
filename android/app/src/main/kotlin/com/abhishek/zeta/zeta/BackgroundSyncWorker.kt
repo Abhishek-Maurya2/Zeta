@@ -1,15 +1,20 @@
 package com.abhishek.zeta.zeta
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -29,6 +34,24 @@ class BackgroundSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        val checkPaletteOnly = inputData.getBoolean(EXTRA_CHECK_PALETTE_ONLY, false)
+        if (checkPaletteOnly) {
+            val pendingToggles = applicationContext.getSharedPreferences(
+                TasksWidgetContract.PREFERENCES,
+                Context.MODE_PRIVATE,
+            ).getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]"
+            val hasPendingToggles = pendingToggles.isNotBlank() && pendingToggles != "[]"
+            val hasPendingSessions = PomodoroNotificationService
+                .getCompletedSessionsList(applicationContext)
+                .isNotEmpty()
+            if (!WidgetPaletteStore.hasDeviceAccentChanged(applicationContext) &&
+                !hasPendingToggles &&
+                !hasPendingSessions
+            ) {
+                return Result.success()
+            }
+        }
+
         val syncCompleted = CompletableDeferred<Boolean>()
         var engine: FlutterEngine? = null
 
@@ -89,6 +112,34 @@ class BackgroundSyncWorker(
                             }
                             result.success(null)
                         }
+                        "getDeviceAccentColor" -> {
+                            result.success(TasksWidgetProvider.deviceAccentColor(applicationContext))
+                        }
+                        "updateWidgetPalettes" -> {
+                            val args = call.arguments as? Map<*, *>
+                            if (args != null) {
+                                val accentColor = (args["deviceAccentColor"] as? Number)?.toInt()
+                                    ?: TasksWidgetProvider.deviceAccentColor(applicationContext)
+                                (args["tasks"] as? Map<*, *>)?.let { tasksArgs ->
+                                    WidgetPaletteStore.updateTasksWidgetPreferences(
+                                        context = applicationContext,
+                                        args = tasksArgs,
+                                        includeTasks = false,
+                                        deviceAccentColor = accentColor,
+                                    )
+                                }
+                                (args["pomodoro"] as? Map<*, *>)?.let { pomodoroArgs ->
+                                    WidgetPaletteStore.updatePomodoroWidgetPreferences(
+                                        context = applicationContext,
+                                        args = pomodoroArgs,
+                                        includeTimerState = false,
+                                    )
+                                }
+                                TasksWidgetProvider.refreshAll(applicationContext)
+                                PomodoroWidgetProvider.updateAllWidgets(applicationContext)
+                            }
+                            result.success(null)
+                        }
                         "completeSync" -> {
                             val args = call.arguments as? Map<*, *>
                             val needsRetry = args?.get("needsRetry") as? Boolean ?: false
@@ -133,6 +184,8 @@ class BackgroundSyncWorker(
         private const val CHANNEL_NAME = "zeta/background_sync"
         private const val WORK_NAME_IMMEDIATE = "zeta_widget_background_sync_immediate"
         private const val WORK_NAME_NETWORK_RETRY = "zeta_widget_background_sync_network_retry"
+        private const val WORK_NAME_WALLPAPER_CHECK = "zeta_widget_wallpaper_check"
+        private const val EXTRA_CHECK_PALETTE_ONLY = "check_palette_only"
 
         fun enqueue(context: Context) {
             val request = OneTimeWorkRequestBuilder<BackgroundSyncWorker>().build()
@@ -141,6 +194,35 @@ class BackgroundSyncWorker(
                 ExistingWorkPolicy.APPEND_OR_REPLACE,
                 request,
             )
+        }
+
+        fun enqueuePaletteRefresh(context: Context) {
+            enqueue(context)
+        }
+
+        fun scheduleWallpaperCheck(context: Context) {
+            val request = PeriodicWorkRequestBuilder<BackgroundSyncWorker>(30, TimeUnit.MINUTES)
+                .setInputData(workDataOf(EXTRA_CHECK_PALETTE_ONLY to true))
+                .build()
+            WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+                WORK_NAME_WALLPAPER_CHECK,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request,
+            )
+        }
+
+        fun cancelWallpaperCheckIfNoWidgets(context: Context) {
+            val manager = AppWidgetManager.getInstance(context)
+            val hasTasks = manager.getAppWidgetIds(
+                ComponentName(context, TasksWidgetProvider::class.java),
+            ).isNotEmpty()
+            val hasPomodoro = manager.getAppWidgetIds(
+                ComponentName(context, PomodoroWidgetProvider::class.java),
+            ).isNotEmpty()
+            if (!hasTasks && !hasPomodoro) {
+                WorkManager.getInstance(context.applicationContext)
+                    .cancelUniqueWork(WORK_NAME_WALLPAPER_CHECK)
+            }
         }
 
         fun enqueueNetworkRetry(context: Context) {

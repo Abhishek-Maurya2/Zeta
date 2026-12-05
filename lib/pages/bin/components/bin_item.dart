@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zeta/core/core.dart';
 
 import '../../../components/attachment_chip.dart';
+import '../../../components/m3e_interactive_surface.dart';
 import '../../../components/standard_chips.dart';
 import '../../../components/task_subtasks_list.dart';
 import '../../../models/task.dart';
@@ -62,9 +63,12 @@ class BinItem extends StatelessWidget {
           onContextMenu?.call(details.globalPosition),
       onLongPressStart: (details) =>
           onContextMenu?.call(details.globalPosition),
-      child: InkWell(
+      child: M3EInteractiveSurface(
         borderRadius: BorderRadius.circular(16),
+        hoveredBorderRadius: BorderRadius.circular(20),
+        pressedScale: 0.985,
         onTap: hasSubtasks ? onToggleExpand : null,
+        onLongPress: null,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
