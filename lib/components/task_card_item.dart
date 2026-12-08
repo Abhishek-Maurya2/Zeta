@@ -364,12 +364,21 @@ class _TaskCardItemState extends State<TaskCardItem> {
         .length;
     final isExpanded = widget.isExpanded;
 
-    return M3EButton.icon(
-      icon: Icon(
-        isExpanded ? Symbols.collapse_all_rounded : Symbols.expand_all_rounded,
-        size: 18,
+    return M3EButton(
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('$completedCount/${subtasks.length}'),
+          const SizedBox(width: 4),
+          Icon(
+            isExpanded
+                ? Symbols.collapse_all_rounded
+                : Symbols.expand_all_rounded,
+            size: 18,
+            fontWeight: FontWeight.w800,
+          ),
+        ],
       ),
-      label: Text('$completedCount/${subtasks.length}'),
       style: M3EButtonStyle.tonal,
       size: M3EButtonSize.sm,
       shape: isExpanded ? M3EButtonShape.square : M3EButtonShape.round,

@@ -334,7 +334,8 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                                       item.icon,
                                       size: 20,
                                       fill: 1.0,
-                                      color: item.iconColor ??
+                                      color:
+                                          item.iconColor ??
                                           (item.isSelected
                                               ? colorScheme.onPrimaryContainer
                                               : colorScheme.onSurfaceVariant),
@@ -604,6 +605,12 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
           style: M3EButtonStyle.filled,
           size: M3EButtonSize.sm.copyWith(height: 48),
           shape: M3EButtonShape.round,
+          decoration: M3EButtonDecoration(
+            backgroundColor: WidgetStatePropertyAll(widget.colorScheme.primary),
+            foregroundColor: WidgetStatePropertyAll(
+              widget.colorScheme.onPrimary,
+            ),
+          ),
           selectedIndex: null,
           onSelectedIndexChanged: (index) {
             if (index == 0) {
@@ -702,11 +709,7 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
               label: widget.taskProvider.getSortLabel(
                 TaskSortOption.creationAsc,
               ),
-              leading: const Icon(
-                Symbols.history_rounded,
-                size: 20,
-                fill: 1.0,
-              ),
+              leading: const Icon(Symbols.history_rounded, size: 20, fill: 1.0),
               selected: widget.sortBy == TaskSortOption.creationAsc,
               onPressed: () {
                 ZetaHaptics.selection();
