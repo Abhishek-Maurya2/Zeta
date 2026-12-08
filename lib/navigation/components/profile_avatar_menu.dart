@@ -765,7 +765,7 @@ class _ProfileCardContent extends StatelessWidget {
                   return M3EList(
                     color: isDark
                         ? colorScheme.tertiary.withValues(alpha: 0.3)
-                        : colorScheme.tertiary.withValues(alpha: 0.5),
+                        : colorScheme.tertiaryContainer.withValues(alpha: 0.5),
                     itemCount: menuItems.length,
                     onTap: (index) => menuActions[index](),
                     itemBuilder: (context, index) => menuItems[index],

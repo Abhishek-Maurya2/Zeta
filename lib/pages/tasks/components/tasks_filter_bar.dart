@@ -603,7 +603,7 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
         return M3EButtonGroup(
           type: M3EButtonGroupType.connected,
           style: M3EButtonStyle.filled,
-          size: M3EButtonSize.sm.copyWith(height: 48),
+          size: M3EButtonSize.sm.copyWith(height: 44),
           shape: M3EButtonShape.round,
           decoration: M3EButtonDecoration(
             backgroundColor: WidgetStatePropertyAll(widget.colorScheme.primary),
@@ -630,10 +630,10 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
               label: Text(widget.taskProvider.getSortLabel(widget.sortBy)),
             ),
             M3EButtonGroupAction(
-              minWidth: 44,
+              minWidth: 42,
               label: Semantics(
                 label: 'Sort options',
-                child: const Icon(Symbols.expand_more_rounded, size: 18, weight: 900),
+                child: const Icon(Symbols.expand_more_rounded, size: 22, weight: 900),
               ),
             ),
           ],
