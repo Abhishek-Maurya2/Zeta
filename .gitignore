@@ -54,7 +54,11 @@ artifacts/
 .vercel
 .env*
 
-.agents
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/material-design-3-ui/
+!.agents/skills/material-design-3-ui/**
 
 node_modules/
 

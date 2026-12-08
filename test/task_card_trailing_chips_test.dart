@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zeta/components/standard_chips.dart';
 import 'package:zeta/components/task_card_item.dart';
@@ -31,6 +32,7 @@ void main() {
     int? titleMaxLines,
     VoidCallback? onToggleExpand,
     VoidCallback? onTap,
+    bool isExpanded = false,
   }) {
     return MaterialApp(
       home: Scaffold(
@@ -41,6 +43,7 @@ void main() {
               data: MediaQueryData(size: Size(width, 800)),
               child: TaskCardItem(
                 task: task,
+                isExpanded: isExpanded,
                 moveChipsToTrailing: moveChipsToTrailing ?? true,
                 titleMaxLines: titleMaxLines,
                 onTap: onTap ?? () {},
@@ -65,8 +68,26 @@ void main() {
     // The trailing control shows progress and the expand affordance, not a chip.
     expect(find.text('1/2'), findsOneWidget);
     expect(find.byType(TaskSubtasksBadge), findsNothing);
-    expect(find.byIcon(Icons.expand_more_rounded), findsOneWidget);
-    expect(find.bySemanticsLabel('Expand subtasks'), findsOneWidget);
+    expect(find.byType(M3EButton), findsOneWidget);
+    final button = tester.widget<M3EButton>(find.byType(M3EButton));
+    expect(button.shape, M3EButtonShape.round);
+    expect(find.byIcon(Symbols.expand_all_rounded), findsOneWidget);
+  });
+
+  testWidgets('Expanded subtasks use collapse symbol and square button shape',
+      (tester) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      buildTestCard(width: 1000, task: sampleTask, isExpanded: true),
+    );
+    await tester.pumpAndSettle();
+
+    final button = tester.widget<M3EButton>(find.byType(M3EButton));
+    expect(button.shape, M3EButtonShape.square);
+    expect(find.byIcon(Symbols.collapse_all_rounded), findsOneWidget);
   });
 
   testWidgets('Tapping the trailing subtasks button expands without opening task',

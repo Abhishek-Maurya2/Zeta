@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
@@ -533,11 +535,11 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                         ),
                       ),
                       const SizedBox(width: 2),
-                      AnimatedRotation(
-                        turns: _isOpen ? 0.5 : 0.0,
-                        duration: M3MotionDuration.short4,
-                        curve: M3MotionEasing.emphasizedDecelerate,
-                        child: const Icon(Icons.expand_more_rounded, size: 18),
+                      Icon(
+                        _isOpen
+                            ? Symbols.collapse_all_rounded
+                            : Symbols.expand_all_rounded,
+                        size: 18,
                       ),
                     ],
                   ),
@@ -593,150 +595,175 @@ class _TasksSortSplitButton extends StatefulWidget {
 }
 
 class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
-  int _buttonGeneration = 0;
-
   @override
   Widget build(BuildContext context) {
     return Builder(
       builder: (buttonContext) {
-        return M3ESplitButton<TaskSortOption>(
-          key: ValueKey(_buttonGeneration),
-          size: M3EButtonSize.sm,
+        return M3EButtonGroup(
+          type: M3EButtonGroupType.connected,
           style: M3EButtonStyle.filled,
-          items: const [],
-          leadingIcon: widget.taskProvider.getSortIcon(widget.sortBy),
-          label: widget.taskProvider.getSortLabel(widget.sortBy),
-          selectedValue: widget.sortBy,
-          onPressed: () {
-            ZetaHaptics.light();
-            widget.onCycleSort();
+          size: M3EButtonSize.sm.copyWith(height: 48),
+          shape: M3EButtonShape.round,
+          selectedIndex: null,
+          onSelectedIndexChanged: (index) {
+            if (index == 0) {
+              ZetaHaptics.light();
+              widget.onCycleSort();
+            } else if (index == 1) {
+              ZetaHaptics.light();
+              unawaited(_showSortMenu(buttonContext));
+            }
           },
-          decoration: M3ESplitButtonDecoration(
-            popupDecoration: M3ESplitButtonPopupDecoration(
-              backgroundColor: widget.colorScheme.secondaryContainer.withValues(
-                alpha: 0,
+          actions: [
+            M3EButtonGroupAction(
+              icon: Icon(
+                widget.taskProvider.getSortIcon(widget.sortBy),
+                size: 18,
               ),
-              elevation: 0,
+              label: Text(widget.taskProvider.getSortLabel(widget.sortBy)),
             ),
-          ),
-          menuBuilder: (_) {
-            WidgetsBinding.instance.addPostFrameCallback((_) async {
-              final renderBox = buttonContext.findRenderObject() as RenderBox?;
-              final anchor = renderBox != null
-                  ? (renderBox.localToGlobal(Offset.zero) & renderBox.size)
-                  : Rect.zero;
-              final isCreationSort =
-                  widget.sortBy == TaskSortOption.creationDesc ||
-                  widget.sortBy == TaskSortOption.creationAsc;
-              final isAlphaSort =
-                  widget.sortBy == TaskSortOption.az ||
-                  widget.sortBy == TaskSortOption.za;
-
-              final selected = await showGlassM3EMenu<TaskSortOption>(
-                context: buttonContext,
-                anchor: anchor,
-                position: M3EMenuAnchorPosition.bottomEnd,
-                colorStyle: M3EMenuColorStyle.vibrant,
-                selectedValue: widget.sortBy,
-                preferredWidth: 210,
-                blurSigma: 8.0,
-                children: [
-                  M3EMenuSelectable(
-                    value: TaskSortOption.dueDate,
-                    label: widget.taskProvider.getSortLabel(TaskSortOption.dueDate),
-                    leading: const Icon(Symbols.event_rounded, size: 20, fill: 1.0),
-                    selected: widget.sortBy == TaskSortOption.dueDate,
-                    onPressed: () {
-                      ZetaHaptics.selection();
-                      widget.onSortChanged(TaskSortOption.dueDate);
-                    },
-                  ),
-                  const M3EMenuDivider(),
-                  M3EMenuSubmenu(
-                    label: 'Date Created',
-                    leading: const Icon(Symbols.schedule_rounded, size: 20, fill: 1.0),
-                    badge: isCreationSort
-                        ? Text(
-                            widget.taskProvider.getSortLabel(widget.sortBy),
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: widget.colorScheme.secondary,
-                            ),
-                          )
-                        : null,
-                    children: [
-                      M3EMenuSelectable(
-                        value: TaskSortOption.creationDesc,
-                        label: widget.taskProvider.getSortLabel(TaskSortOption.creationDesc),
-                        leading: const Icon(Symbols.schedule_rounded, size: 20, fill: 1.0),
-                        selected: widget.sortBy == TaskSortOption.creationDesc,
-                        onPressed: () {
-                          ZetaHaptics.selection();
-                          widget.onSortChanged(TaskSortOption.creationDesc);
-                        },
-                      ),
-                      M3EMenuSelectable(
-                        value: TaskSortOption.creationAsc,
-                        label: widget.taskProvider.getSortLabel(TaskSortOption.creationAsc),
-                        leading: const Icon(Symbols.history_rounded, size: 20, fill: 1.0),
-                        selected: widget.sortBy == TaskSortOption.creationAsc,
-                        onPressed: () {
-                          ZetaHaptics.selection();
-                          widget.onSortChanged(TaskSortOption.creationAsc);
-                        },
-                      ),
-                    ],
-                  ),
-                  M3EMenuSubmenu(
-                    label: 'Alphabetical',
-                    leading: const Icon(Symbols.sort_by_alpha_rounded, size: 20, fill: 1.0),
-                    badge: isAlphaSort
-                        ? Text(
-                            widget.taskProvider.getSortLabel(widget.sortBy),
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w500,
-                              color: widget.colorScheme.secondary,
-                            ),
-                          )
-                        : null,
-                    children: [
-                      M3EMenuSelectable(
-                        value: TaskSortOption.az,
-                        label: widget.taskProvider.getSortLabel(TaskSortOption.az),
-                        leading: const Icon(Symbols.arrow_downward_rounded, size: 20, fill: 1.0),
-                        selected: widget.sortBy == TaskSortOption.az,
-                        onPressed: () {
-                          ZetaHaptics.selection();
-                          widget.onSortChanged(TaskSortOption.az);
-                        },
-                      ),
-                      M3EMenuSelectable(
-                        value: TaskSortOption.za,
-                        label: widget.taskProvider.getSortLabel(TaskSortOption.za),
-                        leading: const Icon(Symbols.arrow_upward_rounded, size: 20, fill: 1.0),
-                        selected: widget.sortBy == TaskSortOption.za,
-                        onPressed: () {
-                          ZetaHaptics.selection();
-                          widget.onSortChanged(TaskSortOption.za);
-                        },
-                      ),
-                    ],
-                  ),
-                ],
-              );
-              if (selected != null) {
-                widget.onSortChanged(selected);
-              }
-              if (mounted) {
-                setState(() => _buttonGeneration++);
-              }
-            });
-            return const [];
-          },
+            M3EButtonGroupAction(
+              minWidth: 44,
+              label: Semantics(
+                label: 'Sort options',
+                child: Icon(Symbols.expand_more_rounded, size: 18),
+              ),
+            ),
+          ],
         );
       },
+    );
+  }
+
+  Future<void> _showSortMenu(BuildContext buttonContext) async {
+    final renderBox = buttonContext.findRenderObject() as RenderBox?;
+    final anchor = renderBox != null
+        ? (renderBox.localToGlobal(Offset.zero) & renderBox.size)
+        : Rect.zero;
+    final isCreationSort =
+        widget.sortBy == TaskSortOption.creationDesc ||
+        widget.sortBy == TaskSortOption.creationAsc;
+    final isAlphaSort =
+        widget.sortBy == TaskSortOption.az ||
+        widget.sortBy == TaskSortOption.za;
+
+    await showGlassM3EMenu<TaskSortOption>(
+      context: buttonContext,
+      anchor: anchor,
+      position: M3EMenuAnchorPosition.bottomEnd,
+      colorStyle: M3EMenuColorStyle.vibrant,
+      selectedValue: widget.sortBy,
+      preferredWidth: 210,
+      blurSigma: 8.0,
+      children: [
+        M3EMenuSelectable(
+          value: TaskSortOption.dueDate,
+          label: widget.taskProvider.getSortLabel(TaskSortOption.dueDate),
+          leading: const Icon(Symbols.event_rounded, size: 20, fill: 1.0),
+          selected: widget.sortBy == TaskSortOption.dueDate,
+          onPressed: () {
+            ZetaHaptics.selection();
+            widget.onSortChanged(TaskSortOption.dueDate);
+          },
+        ),
+        const M3EMenuDivider(),
+        M3EMenuSubmenu(
+          label: 'Date Created',
+          leading: const Icon(Symbols.schedule_rounded, size: 20, fill: 1.0),
+          badge: isCreationSort
+              ? Text(
+                  widget.taskProvider.getSortLabel(widget.sortBy),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: widget.colorScheme.secondary,
+                  ),
+                )
+              : null,
+          children: [
+            M3EMenuSelectable(
+              value: TaskSortOption.creationDesc,
+              label: widget.taskProvider.getSortLabel(
+                TaskSortOption.creationDesc,
+              ),
+              leading: const Icon(
+                Symbols.schedule_rounded,
+                size: 20,
+                fill: 1.0,
+              ),
+              selected: widget.sortBy == TaskSortOption.creationDesc,
+              onPressed: () {
+                ZetaHaptics.selection();
+                widget.onSortChanged(TaskSortOption.creationDesc);
+              },
+            ),
+            M3EMenuSelectable(
+              value: TaskSortOption.creationAsc,
+              label: widget.taskProvider.getSortLabel(
+                TaskSortOption.creationAsc,
+              ),
+              leading: const Icon(
+                Symbols.history_rounded,
+                size: 20,
+                fill: 1.0,
+              ),
+              selected: widget.sortBy == TaskSortOption.creationAsc,
+              onPressed: () {
+                ZetaHaptics.selection();
+                widget.onSortChanged(TaskSortOption.creationAsc);
+              },
+            ),
+          ],
+        ),
+        M3EMenuSubmenu(
+          label: 'Alphabetical',
+          leading: const Icon(
+            Symbols.sort_by_alpha_rounded,
+            size: 20,
+            fill: 1.0,
+          ),
+          badge: isAlphaSort
+              ? Text(
+                  widget.taskProvider.getSortLabel(widget.sortBy),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: widget.colorScheme.secondary,
+                  ),
+                )
+              : null,
+          children: [
+            M3EMenuSelectable(
+              value: TaskSortOption.az,
+              label: widget.taskProvider.getSortLabel(TaskSortOption.az),
+              leading: const Icon(
+                Symbols.arrow_downward_rounded,
+                size: 20,
+                fill: 1.0,
+              ),
+              selected: widget.sortBy == TaskSortOption.az,
+              onPressed: () {
+                ZetaHaptics.selection();
+                widget.onSortChanged(TaskSortOption.az);
+              },
+            ),
+            M3EMenuSelectable(
+              value: TaskSortOption.za,
+              label: widget.taskProvider.getSortLabel(TaskSortOption.za),
+              leading: const Icon(
+                Symbols.arrow_upward_rounded,
+                size: 20,
+                fill: 1.0,
+              ),
+              selected: widget.sortBy == TaskSortOption.za,
+              onPressed: () {
+                ZetaHaptics.selection();
+                widget.onSortChanged(TaskSortOption.za);
+              },
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

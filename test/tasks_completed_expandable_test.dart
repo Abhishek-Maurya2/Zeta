@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -57,11 +58,13 @@ void main() {
     // M3EList should be rendered for completed tasks
     expect(find.byType(M3EList), findsWidgets);
     expect(find.text('Completed (1)'), findsOneWidget);
+    expect(find.byIcon(Symbols.expand_all_rounded), findsOneWidget);
 
     // By default, the expandable list is collapsed (heightFactor = 0)
     // Tapping the completed header card toggles expansion
     await tester.tap(find.text('Completed (1)'));
     await tester.pumpAndSettle();
+    expect(find.byIcon(Symbols.collapse_all_rounded), findsOneWidget);
 
     // After expanding, the completed task title is revealed
     expect(find.text('Finished Task'), findsOneWidget);

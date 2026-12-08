@@ -2,6 +2,7 @@
 import 'package:zeta/core/core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_symbols_icons/symbols.dart';
 
 import '../models/task.dart';
 import '../models/task_category.dart';
@@ -167,11 +168,6 @@ class _TaskCardItemState extends State<TaskCardItem> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            if (showSubtasksButton) ...[
-              _buildSubtasksToggleButton(context),
-              if (chips.isNotEmpty || trailing != null)
-                const SizedBox(width: 8),
-            ],
             for (int i = 0; i < chips.length; i++) ...[
               if (i > 0) const SizedBox(width: 8),
               chips[i],
@@ -179,6 +175,11 @@ class _TaskCardItemState extends State<TaskCardItem> {
             if (trailing != null || isDeleted) ...[
               const SizedBox(width: 8),
               trailing ?? _buildBinTrailing(context),
+            ],
+            if (showSubtasksButton) ...[
+              if (chips.isNotEmpty || trailing != null)
+                const SizedBox(width: 8),
+              _buildSubtasksToggleButton(context),
             ],
           ],
         ),
@@ -191,9 +192,9 @@ class _TaskCardItemState extends State<TaskCardItem> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _buildSubtasksToggleButton(context),
-              const SizedBox(width: 8),
               trailing,
+              const SizedBox(width: 8),
+              _buildSubtasksToggleButton(context),
             ],
           ),
         );
@@ -363,36 +364,20 @@ class _TaskCardItemState extends State<TaskCardItem> {
         .length;
     final isExpanded = widget.isExpanded;
 
-    return M3EInteractiveSurface(
-      onTap: widget.onToggleExpand,
-      semanticLabel: isExpanded ? 'Collapse subtasks' : 'Expand subtasks',
-      borderRadius: BorderRadius.circular(10),
-      pressedScale: 0.96,
-      stateLayerColor: colorScheme.onSurface,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              '$completedCount/${subtasks.length}',
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(width: 2),
-            Icon(
-              isExpanded
-                  ? Icons.expand_less_rounded
-                  : Icons.expand_more_rounded,
-              size: 20,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ],
-        ),
+    return M3EButton.icon(
+      icon: Icon(
+        isExpanded ? Symbols.collapse_all_rounded : Symbols.expand_all_rounded,
+        size: 18,
       ),
+      label: Text('$completedCount/${subtasks.length}'),
+      style: M3EButtonStyle.tonal,
+      size: M3EButtonSize.sm,
+      shape: isExpanded ? M3EButtonShape.square : M3EButtonShape.round,
+      decoration: M3EButtonDecoration.styleFrom(
+        backgroundColor: colorScheme.primaryContainer,
+        foregroundColor: colorScheme.onPrimaryContainer,
+      ),
+      onPressed: widget.onToggleExpand,
     );
   }
 

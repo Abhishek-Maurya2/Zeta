@@ -243,11 +243,18 @@ void main() {
 
       expect(find.text('Category').hitTestable(), findsOneWidget);
       expect(find.textContaining('Pending'), findsNothing);
-      expect(find.byIcon(Icons.expand_more_rounded).hitTestable(), findsOneWidget);
+      expect(
+        find.byIcon(Symbols.expand_all_rounded).hitTestable(),
+        findsOneWidget,
+      );
 
       // Tap Category button inside M3EButtonGroup -> opens Space-style Glass panel
       await tester.tap(find.text('Category').hitTestable());
       await tester.pumpAndSettle();
+      expect(
+        find.byIcon(Symbols.collapse_all_rounded).hitTestable(),
+        findsOneWidget,
+      );
 
       expect(find.text('All Categories'), findsNothing);
       expect(find.text('Uncategorized'), findsNothing);
@@ -266,6 +273,35 @@ void main() {
       await tester.tap(find.text('All (1)').hitTestable());
       await tester.pumpAndSettle();
       expect(taskProvider.isCategoryFiltered, isFalse);
+    });
+
+    testWidgets('TasksFilterBar sort segment opens the glass sort menu',
+        (tester) async {
+      Widget buildFilterBar() => MaterialApp(
+            home: Scaffold(
+              body: TasksFilterBar(
+                filter: taskProvider.filter,
+                totalCount: taskProvider.totalCount,
+                sortBy: taskProvider.sortBy,
+                onFilterChanged: taskProvider.setFilter,
+                onSortChanged: taskProvider.setSortBy,
+                onCycleSort: taskProvider.cycleSortOption,
+                taskProvider: taskProvider,
+                isCompact: false,
+              ),
+            ),
+          );
+
+      await tester.pumpWidget(buildFilterBar());
+      await tester.pumpAndSettle();
+
+      final sortOptions = find.bySemanticsLabel('Sort options');
+      expect(sortOptions, findsOneWidget);
+      await tester.tap(sortOptions);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Date Created'), findsOneWidget);
+      expect(find.text('Alphabetical'), findsOneWidget);
     });
 
     testWidgets('TasksFilterBar allows editing an existing category from the dropdown',

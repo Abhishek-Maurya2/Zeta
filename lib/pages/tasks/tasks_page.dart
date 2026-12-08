@@ -1,5 +1,6 @@
 import 'package:zeta/core/core.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -134,8 +135,8 @@ class _TasksPageState extends State<TasksPage> {
           },
           icon: Icon(
             _isCompletedExpanded
-                ? Icons.expand_less_rounded
-                : Icons.task_alt_rounded,
+                ? Symbols.collapse_all_rounded
+                : Symbols.expand_all_rounded,
             size: 18,
           ),
           label: Text('Completed (${completed.length})'),
