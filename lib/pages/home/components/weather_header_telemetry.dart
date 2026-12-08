@@ -667,7 +667,7 @@ class _WeatherFlyoutCard extends StatelessWidget {
                               ? colorScheme.primaryContainer
                               : isDark
                               ? colorScheme.tertiary.withValues(alpha: 0.1)
-                              : colorScheme.tertiaryContainer.withValues(
+                              : colorScheme.surfaceContainerLowest.withValues(
                                   alpha: 0.5,
                                 ),
                           borderRadius: isNow
@@ -726,7 +726,7 @@ class _WeatherFlyoutCard extends StatelessWidget {
               M3EList(
                 color: isDark
                     ? colorScheme.tertiary.withValues(alpha: 0.1)
-                    : colorScheme.tertiaryContainer.withValues(alpha: 0.5),
+                    : colorScheme.surfaceContainerLowest.withValues(alpha: 0.5),
                 itemCount: 2,
                 onTap: (index) async {
                   if (index == 0) {

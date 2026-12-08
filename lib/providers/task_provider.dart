@@ -271,7 +271,7 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (_selectedCategoryFilter == uncategorizedFilterValue) {
       return 'Uncategorized';
     }
-    return selectedCategory?.name ?? 'Category';
+    return selectedCategory?.name ?? '';
   }
 
   TaskCategory? getCategoryById(String? categoryId) {

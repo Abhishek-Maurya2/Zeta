@@ -125,22 +125,23 @@ class _TasksPageState extends State<TasksPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        M3EButton.icon(
+        M3EButton(
           style: M3EButtonStyle.tonal,
           size: M3EButtonSize.md,
           onPressed: () {
             ZetaHaptics.selection();
             setState(() => _isCompletedExpanded = !_isCompletedExpanded);
           },
+          label: Text('Completed (${completed.length})'),
           icon: Icon(
             _isCompletedExpanded
                 ? Symbols.collapse_all_rounded
                 : Symbols.expand_all_rounded,
             size: 18,
+            weight: 900,
           ),
           shape: !_isCompletedExpanded ? M3EButtonShape.round
               : M3EButtonShape.square,
-          label: Text('Completed (${completed.length})'),
           decoration: M3EButtonDecoration.styleFrom(
             backgroundColor: _isCompletedExpanded
                 ? colorScheme.primaryContainer

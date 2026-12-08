@@ -523,10 +523,7 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                   label: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (selectedCategory != null) ...[
-                        Icon(selectedCategory.icon, size: 15),
-                        const SizedBox(width: 5),
-                      ],
+                     
                       ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 110),
                         child: Text(
