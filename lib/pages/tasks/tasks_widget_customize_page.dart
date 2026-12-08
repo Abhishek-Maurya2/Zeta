@@ -216,7 +216,7 @@ class _TasksWidgetCustomizePageState extends State<TasksWidgetCustomizePage> {
       child: Center(
         child: Container(
           width: 320,
-          padding: const EdgeInsets.all(8),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(
             color: bgColor,
             borderRadius: BorderRadius.circular(26),
@@ -226,6 +226,7 @@ class _TasksWidgetCustomizePageState extends State<TasksWidgetCustomizePage> {
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  const SizedBox(height: 8),
                   _PreviewRowCard(
                     title: 'Review project milestones',
                     dueLabel: 'Today',
@@ -410,19 +411,21 @@ class _PreviewRowCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 4),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: titleFontSize,
-                    color: titleColor,
-                    height: 1.25,
+                Padding(
+                  padding: const EdgeInsets.only(left: 4),
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: titleFontSize,
+                      color: titleColor,
+                      height: 1.25,
+                    ),
                   ),
                 ),
                 if (hasMeta) ...[

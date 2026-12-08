@@ -3,7 +3,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/tasks_widget_background"
-    android:padding="8dp">
+    android:paddingStart="8dp"
+    android:paddingEnd="8dp">
 
     <ListView
         android:id="@+id/widget_task_list"
@@ -16,6 +17,7 @@
         android:headerDividersEnabled="false"
         android:overScrollMode="never"
         android:paddingBottom="76dp"
+        android:paddingTop="8dp"
         android:scrollbars="none" />
 
     <TextView
@@ -50,7 +52,7 @@
             android:layout_height="match_parent"
             android:background="@drawable/widget_state_layer_16dp"
             android:contentDescription="Add task"
-            android:elevation="0dp"
+            android:elevation="6dp"
             android:focusable="true"
             android:padding="14dp"
             android:scaleType="centerInside"

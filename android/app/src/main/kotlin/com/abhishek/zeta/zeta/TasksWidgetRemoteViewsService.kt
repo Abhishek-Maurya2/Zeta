@@ -87,6 +87,10 @@ private class TasksWidgetFactory(private val context: TasksWidgetRemoteViewsServ
             R.id.widget_task_row,
             TasksWidgetProvider.fillInIntent(TasksWidgetContract.ACTION_EDIT, row.id),
         )
+        views.setOnClickFillInIntent(
+            R.id.widget_title_touch,
+            TasksWidgetProvider.fillInIntent(TasksWidgetContract.ACTION_EDIT, row.id),
+        )
         return views
     }
 

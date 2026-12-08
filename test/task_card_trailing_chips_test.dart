@@ -1,7 +1,6 @@
 import 'dart:ui';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zeta/components/standard_chips.dart';
 import 'package:zeta/components/task_card_item.dart';
@@ -25,7 +24,14 @@ void main() {
     ],
   );
 
-  Widget buildTestCard({required double width, required Task task, bool? moveChipsToTrailing, int? titleMaxLines}) {
+  Widget buildTestCard({
+    required double width,
+    required Task task,
+    bool? moveChipsToTrailing,
+    int? titleMaxLines,
+    VoidCallback? onToggleExpand,
+    VoidCallback? onTap,
+  }) {
     return MaterialApp(
       home: Scaffold(
         body: Center(
@@ -37,8 +43,8 @@ void main() {
                 task: task,
                 moveChipsToTrailing: moveChipsToTrailing ?? true,
                 titleMaxLines: titleMaxLines,
-                onTap: () {},
-                onToggleExpand: () {},
+                onTap: onTap ?? () {},
+                onToggleExpand: onToggleExpand ?? () {},
               ),
             ),
           ),
@@ -47,7 +53,7 @@ void main() {
     );
   }
 
-  testWidgets('Subtasks badge follows focus card design with chevron icon and no subtasks label',
+  testWidgets('Task list uses a trailing subtasks toggle button',
       (tester) async {
     tester.view.physicalSize = const Size(1000, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -56,12 +62,36 @@ void main() {
     await tester.pumpWidget(buildTestCard(width: 1000, task: sampleTask));
     await tester.pumpAndSettle();
 
-    // Check that '1/2' is shown and 'Subtasks' is NOT shown
+    // The trailing control shows progress and the expand affordance, not a chip.
     expect(find.text('1/2'), findsOneWidget);
-    expect(find.textContaining('Subtasks'), findsNothing);
+    expect(find.byType(TaskSubtasksBadge), findsNothing);
+    expect(find.byIcon(Icons.expand_more_rounded), findsOneWidget);
+    expect(find.bySemanticsLabel('Expand subtasks'), findsOneWidget);
+  });
 
-    // Check that chevron icon is present
-    expect(find.byIcon(Symbols.expand_more_rounded), findsOneWidget);
+  testWidgets('Tapping the trailing subtasks button expands without opening task',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    var expandCount = 0;
+    var taskTapCount = 0;
+    await tester.pumpWidget(
+      buildTestCard(
+        width: 400,
+        task: sampleTask,
+        onToggleExpand: () => expandCount++,
+        onTap: () => taskTapCount++,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('1/2'));
+    await tester.pumpAndSettle();
+
+    expect(expandCount, 1);
+    expect(taskTapCount, 0);
   });
 
   testWidgets('Clock icon in due date chip is outline (fill: 0) and not filled',
@@ -100,13 +130,13 @@ void main() {
     expect(tappable.trackHover, isTrue);
     expect(tappable.focusable, isTrue);
 
-    // Move pointer over the subtasks chip
+    // Move pointer over the subtasks toggle button.
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: Offset.zero);
     addTearDown(gesture.removePointer);
 
-    final chipLocation = tester.getCenter(find.byType(TaskSubtasksBadge));
-    await gesture.moveTo(chipLocation);
+    final toggleLocation = tester.getCenter(find.text('1/2'));
+    await gesture.moveTo(toggleLocation);
     await tester.pumpAndSettle();
 
     // While hovering over chips, card hover tracking and focusability should be disabled
@@ -138,9 +168,10 @@ void main() {
     expect(titleText.maxLines, isNull);
     expect(titleText.overflow, isNull);
 
-    // Both dueDate chip and subtask badge should be rendered
+    // Due date remains a chip; subtasks are controlled in trailing.
     expect(find.byType(TaskDueDateChip), findsOneWidget);
-    expect(find.byType(TaskSubtasksBadge), findsOneWidget);
+    expect(find.byType(TaskSubtasksBadge), findsNothing);
+    expect(find.text('1/2'), findsOneWidget);
 
     // In compact mode, chips are inside a Wrap below description
     expect(find.byType(Wrap), findsOneWidget);
@@ -164,7 +195,8 @@ void main() {
 
     // Chips are rendered in trailing
     expect(find.byType(TaskDueDateChip), findsOneWidget);
-    expect(find.byType(TaskSubtasksBadge), findsOneWidget);
+    expect(find.byType(TaskSubtasksBadge), findsNothing);
+    expect(find.text('1/2'), findsOneWidget);
 
     // Title and chips share the Header row
     final titleRect = tester.getRect(find.text(sampleTask.title));

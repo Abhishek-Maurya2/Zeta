@@ -18,6 +18,10 @@ class TaskDateFormatter {
   /// Checks if the given date string represents "Today".
   static bool isToday(String? dateStr) => DateTimeUtils.isToday(dateStr);
 
+  /// Formats a task time compactly for display.
+  static String formatTaskTime(String time) =>
+      DateTimeUtils.formatTaskTime(time);
+
   /// Formats the date and time for a task list item chip.
   static String formatTaskListDate({
     required String dueDate,

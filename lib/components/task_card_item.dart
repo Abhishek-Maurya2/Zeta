@@ -121,11 +121,11 @@ class _TaskCardItemState extends State<TaskCardItem> {
     final chips = <Widget>[
       if (isDeleted && task.deletedAt != null)
         TaskDeletedDateChip(timestamp: task.deletedAt),
-      if (hasSubtasks)
+      if (hasSubtasks && isDeleted)
         TaskSubtasksBadge(
           subtasks: subtasks,
           isExpanded: isExpanded,
-          onToggleExpand: isDeleted ? null : onToggleExpand,
+          onToggleExpand: null,
         ),
       if (task.dueDate != null)
         TaskDueDateChip(
@@ -157,7 +157,9 @@ class _TaskCardItemState extends State<TaskCardItem> {
     ];
 
     Widget? effectiveTrailing;
-    if (shouldTrailingChips && chips.isNotEmpty) {
+    final showSubtasksButton = hasSubtasks && !isDeleted;
+    if (shouldTrailingChips &&
+        (chips.isNotEmpty || showSubtasksButton || trailing != null)) {
       effectiveTrailing = MouseRegion(
         onEnter: (_) => _onChipsHover(true),
         onExit: (_) => _onChipsHover(false),
@@ -165,6 +167,11 @@ class _TaskCardItemState extends State<TaskCardItem> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            if (showSubtasksButton) ...[
+              _buildSubtasksToggleButton(context),
+              if (chips.isNotEmpty || trailing != null)
+                const SizedBox(width: 8),
+            ],
             for (int i = 0; i < chips.length; i++) ...[
               if (i > 0) const SizedBox(width: 8),
               chips[i],
@@ -176,8 +183,29 @@ class _TaskCardItemState extends State<TaskCardItem> {
           ],
         ),
       );
-    } else if (trailing != null || isDeleted) {
-      effectiveTrailing = trailing ?? _buildBinTrailing(context);
+    } else if (showSubtasksButton || trailing != null || isDeleted) {
+      if (showSubtasksButton && trailing != null) {
+        effectiveTrailing = MouseRegion(
+          onEnter: (_) => _onChipsHover(true),
+          onExit: (_) => _onChipsHover(false),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildSubtasksToggleButton(context),
+              const SizedBox(width: 8),
+              trailing,
+            ],
+          ),
+        );
+      } else if (showSubtasksButton) {
+        effectiveTrailing = MouseRegion(
+          onEnter: (_) => _onChipsHover(true),
+          onExit: (_) => _onChipsHover(false),
+          child: _buildSubtasksToggleButton(context),
+        );
+      } else {
+        effectiveTrailing = trailing ?? _buildBinTrailing(context);
+      }
     }
 
     return GestureDetector(
@@ -322,6 +350,47 @@ class _TaskCardItemState extends State<TaskCardItem> {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubtasksToggleButton(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final subtasks = widget.task.subtasks;
+    final completedCount = subtasks
+        .where((subtask) => subtask.completed)
+        .length;
+    final isExpanded = widget.isExpanded;
+
+    return M3EInteractiveSurface(
+      onTap: widget.onToggleExpand,
+      semanticLabel: isExpanded ? 'Collapse subtasks' : 'Expand subtasks',
+      borderRadius: BorderRadius.circular(10),
+      pressedScale: 0.96,
+      stateLayerColor: colorScheme.onSurface,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '$completedCount/${subtasks.length}',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(width: 2),
+            Icon(
+              isExpanded
+                  ? Icons.expand_less_rounded
+                  : Icons.expand_more_rounded,
+              size: 20,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ],
         ),
       ),
     );

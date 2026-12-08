@@ -582,12 +582,12 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     final hasDueTime = dueTime?.isNotEmpty == true;
     if (!hasDueDate) {
       // No date — show time alone if present.
-      return hasDueTime ? dueTime! : '';
+      return hasDueTime ? TaskDateFormatter.formatTaskTime(dueTime!) : '';
     }
     final isDueToday = TaskDateFormatter.isToday(task.dueDate);
     if (isDueToday) {
       // Due today: show time if present, else 'Today'.
-      return hasDueTime ? dueTime! : 'Today';
+      return hasDueTime ? TaskDateFormatter.formatTaskTime(dueTime!) : 'Today';
     }
     // Not today: show date label (Yesterday / Tomorrow / 13, Sep).
     return TaskDateFormatter.formatString(task.dueDate!);

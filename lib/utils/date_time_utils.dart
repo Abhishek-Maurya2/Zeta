@@ -186,8 +186,26 @@ class DateTimeUtils {
     return false;
   }
 
+  /// Formats 12-hour task times compactly, omitting `:00` (e.g. `1 PM`).
+  static String formatTaskTime(String time) {
+    final trimmed = time.trim();
+    final match = RegExp(
+      r'^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$',
+      caseSensitive: false,
+    ).firstMatch(trimmed);
+    if (match == null) return trimmed;
+
+    final hour = int.parse(match.group(1)!);
+    final minute = int.parse(match.group(2)!);
+    if (hour < 1 || hour > 12 || minute > 59) return trimmed;
+
+    final minutePart = minute == 0 ? '' : ':${match.group(2)}';
+    final period = match.group(3)!.toUpperCase();
+    return '$hour$minutePart $period';
+  }
+
   /// Formats the date and time for a task list item chip:
-  /// - Due **today** with time  → shows time only (e.g. '10:30 AM').
+  /// - Due **today** with time  → shows time only (e.g. '10 AM' or '10:30 AM').
   /// - Due **today** without time → 'Today'.
   /// - **Any other date** with or without time → date label only
   ///   ('Yesterday', 'Tomorrow', or '13, Sep'). Time is omitted to keep
@@ -203,7 +221,7 @@ class DateTimeUtils {
         hasTime &&
         dueTime != null &&
         dueTime.trim().isNotEmpty) {
-      return dueTime.trim();
+      return formatTaskTime(dueTime);
     }
 
     return formatString(dueDate);
