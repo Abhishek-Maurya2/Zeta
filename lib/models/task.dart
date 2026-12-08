@@ -64,6 +64,46 @@ class Task {
     return _cachedParsedDueDate;
   }
 
+  DateTime? get effectiveDueDateTime {
+    final date = parsedDueDate;
+    if (date == null) return null;
+
+    final time = dueTime?.trim();
+    if (time != null && time.isNotEmpty) {
+      final match = _dueTimePattern.firstMatch(time);
+      if (match != null) {
+        var hour = int.parse(match.group(1)!);
+        final minute = int.parse(match.group(2)!);
+        final second = int.tryParse(match.group(3) ?? '0')!;
+        final period = match.group(4)?.toUpperCase();
+        final validHour = period == null ? hour <= 23 : hour >= 1 && hour <= 12;
+
+        if (validHour && minute <= 59 && second <= 59) {
+          if (period == 'PM' && hour < 12) hour += 12;
+          if (period == 'AM' && hour == 12) hour = 0;
+          return DateTime(
+            date.year,
+            date.month,
+            date.day,
+            hour,
+            minute,
+            second,
+          );
+        }
+      }
+    }
+
+    final dateHasTime =
+        date.hour != 0 ||
+        date.minute != 0 ||
+        date.second != 0 ||
+        date.millisecond != 0 ||
+        date.microsecond != 0;
+    if (dateHasTime) return date;
+
+    return DateTime(date.year, date.month, date.day, 23, 59);
+  }
+
   Task({
     required this.id,
     this.userId,
@@ -99,6 +139,10 @@ class Task {
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
   static final RegExp _nonHexRegex = RegExp(r'[^0-9a-fA-F]');
+  static final RegExp _dueTimePattern = RegExp(
+    r'^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$',
+    caseSensitive: false,
+  );
 
   /// Sanitizes descriptions to strip any legacy artificial checklists or scheduled time annotations.
   static String? sanitizeDescription(String? desc) {

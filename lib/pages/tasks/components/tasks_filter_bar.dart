@@ -358,7 +358,7 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                                       },
                                       actions: [
                                         M3EButtonGroupAction(
-                                          minWidth: 28,
+                                          minWidth: 22,
                                           label: Text(
                                             '${item.count}',
                                             style: textTheme.labelMedium
@@ -392,13 +392,13 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                                               ),
                                         ),
                                         M3EButtonGroupAction(
-                                          minWidth: 28,
+                                          minWidth: 22,
                                           icon: Icon(
                                             Symbols.edit_rounded,
-                                            size: 16,
                                             color: item.isSelected
                                                 ? colorScheme.onPrimaryContainer
                                                 : colorScheme.primary,
+                                            fill: 1.0,
                                           ),
                                           tooltip: 'Edit ${item.label}',
                                           decoration:
@@ -431,17 +431,17 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                           itemCount: 1,
                           outerRadius: 16,
                           innerRadius: 6,
-                          color: colorScheme.surface.withValues(alpha: 0.55),
+                          color: colorScheme.surface.withValues(alpha: 0.65),
                           onTap: (_) {
                             ZetaHaptics.light();
                             _openCreateCategoryDialog();
                           },
                           itemBuilder: (context, index) {
-                            return M3EListItem(
+                            return const M3EListItem(
                               leading: Icon(
                                 Symbols.add_rounded,
                                 size: 20,
-                                color: colorScheme.primary,
+                                weight: 700,
                               ),
                               headline: 'New Category',
                             );
@@ -633,7 +633,7 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
               minWidth: 44,
               label: Semantics(
                 label: 'Sort options',
-                child: Icon(Symbols.expand_more_rounded, size: 18),
+                child: const Icon(Symbols.expand_more_rounded, size: 18, weight: 900),
               ),
             ),
           ],

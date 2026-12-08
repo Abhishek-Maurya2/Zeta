@@ -159,6 +159,8 @@ class _TaskCardItemState extends State<TaskCardItem> {
 
     Widget? effectiveTrailing;
     final showSubtasksButton = hasSubtasks && !isDeleted;
+    final showChipsWithTitle =
+        !shouldTrailingChips && chips.isNotEmpty && showSubtasksButton;
     if (shouldTrailingChips &&
         (chips.isNotEmpty || showSubtasksButton || trailing != null)) {
       effectiveTrailing = MouseRegion(
@@ -296,6 +298,19 @@ class _TaskCardItemState extends State<TaskCardItem> {
                             ),
                           ),
                         ],
+                        if (showChipsWithTitle) ...[
+                          const SizedBox(height: 6),
+                          MouseRegion(
+                            onEnter: (_) => _onChipsHover(true),
+                            onExit: (_) => _onChipsHover(false),
+                            child: Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: chips,
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -309,7 +324,9 @@ class _TaskCardItemState extends State<TaskCardItem> {
               ),
 
               // ─── Chips: Aligned with Title & Description ─────────────────
-              if (!shouldTrailingChips && chips.isNotEmpty) ...[
+              if (!shouldTrailingChips &&
+                  chips.isNotEmpty &&
+                  !showChipsWithTitle) ...[
                 const SizedBox(height: 15),
                 Padding(
                   padding: const EdgeInsets.only(left: 34),

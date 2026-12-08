@@ -6,7 +6,8 @@ import '../../data/task_repository.dart';
 import '../../../../core/sync/sync_coordinator.dart';
 
 export '../../domain/task_filter.dart';
-export '../../../../core/sync/sync_coordinator.dart' show SyncState, syncCoordinatorProvider;
+export '../../../../core/sync/sync_coordinator.dart'
+    show SyncState, syncCoordinatorProvider;
 
 /// Stream of all active tasks from local SQLite.
 /// Managed off-thread by Drift, zero memory leaks with autoDispose.
@@ -25,8 +26,9 @@ final binTasksStreamProvider = StreamProvider.autoDispose<List<Task>>((ref) {
 final taskFilterProvider = StateProvider<TaskFilter>((ref) => TaskFilter.all);
 
 /// Current active task sort order.
-final taskSortProvider =
-    StateProvider<TaskSortOption>((ref) => TaskSortOption.creationDesc);
+final taskSortProvider = StateProvider<TaskSortOption>(
+  (ref) => TaskSortOption.creationDesc,
+);
 
 /// Search query string.
 final taskSearchQueryProvider = StateProvider<String>((ref) => '');
@@ -45,29 +47,27 @@ final completedTasksProvider = Provider.autoDispose<List<Task>>((ref) {
 
 /// Memoized task counts: (total, pending, completed).
 /// Lightweight record preventing UI badges from subscribing to entire task collections.
-final taskCountsProvider = Provider.autoDispose<
-    ({int total, int pending, int completed})>((ref) {
-  final tasks = ref.watch(activeTasksStreamProvider).value ?? const [];
-  int pending = 0;
-  int completed = 0;
-  for (final t in tasks) {
-    if (t.deletedAt != null) continue;
-    if (t.completed) {
-      completed++;
-    } else {
-      pending++;
-    }
-  }
-  return (
-    total: tasks.length,
-    pending: pending,
-    completed: completed,
-  );
-});
+final taskCountsProvider =
+    Provider.autoDispose<({int total, int pending, int completed})>((ref) {
+      final tasks = ref.watch(activeTasksStreamProvider).value ?? const [];
+      int pending = 0;
+      int completed = 0;
+      for (final t in tasks) {
+        if (t.deletedAt != null) continue;
+        if (t.completed) {
+          completed++;
+        } else {
+          pending++;
+        }
+      }
+      return (total: tasks.length, pending: pending, completed: completed);
+    });
 
 /// Family provider for specific task lookup.
-final taskByIdProvider =
-    Provider.autoDispose.family<Task?, String>((ref, taskId) {
+final taskByIdProvider = Provider.autoDispose.family<Task?, String>((
+  ref,
+  taskId,
+) {
   final tasks = ref.watch(activeTasksStreamProvider).value ?? const [];
   for (final t in tasks) {
     if (t.id == taskId) return t;
@@ -76,8 +76,10 @@ final taskByIdProvider =
 });
 
 /// Family provider for subtasks of a specific task.
-final subtasksProvider =
-    Provider.autoDispose.family<List<Subtask>, String>((ref, taskId) {
+final subtasksProvider = Provider.autoDispose.family<List<Subtask>, String>((
+  ref,
+  taskId,
+) {
   final task = ref.watch(taskByIdProvider(taskId));
   return task?.subtasks ?? const [];
 });
@@ -125,6 +127,9 @@ final filteredTasksProvider = Provider.autoDispose<List<Task>>((ref) {
         if (a.dueDate == null && b.dueDate == null) return 0;
         if (a.dueDate == null) return 1;
         if (b.dueDate == null) return -1;
+        final dateA = a.effectiveDueDateTime;
+        final dateB = b.effectiveDueDateTime;
+        if (dateA != null && dateB != null) return dateA.compareTo(dateB);
         return a.dueDate!.compareTo(b.dueDate!);
       case TaskSortOption.az:
         return a.title.toLowerCase().compareTo(b.title.toLowerCase());
@@ -161,8 +166,8 @@ class SelectedTasksNotifier extends StateNotifier<Set<String>> {
 
 final selectedTaskIdsProvider =
     StateNotifierProvider<SelectedTasksNotifier, Set<String>>((ref) {
-  return SelectedTasksNotifier();
-});
+      return SelectedTasksNotifier();
+    });
 
 /// Currently selected task ID for editing in the Material 3 Expressive Supporting Pane.
 final activeEditingTaskIdProvider = StateProvider<String?>((ref) => null);

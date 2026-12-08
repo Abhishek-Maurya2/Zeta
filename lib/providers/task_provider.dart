@@ -299,11 +299,19 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
   List<Task>? _cachedActiveTasks;
   List<Task>? _cachedDueActiveTasks;
   String? _cachedWorkloadDateKey;
-  ({int workload, int completedToday, List<({Task task, bool isCompleted})> tasks})?
-      _cachedTodaysWorkload;
+  ({
+    int workload,
+    int completedToday,
+    List<({Task task, bool isCompleted})> tasks,
+  })?
+  _cachedTodaysWorkload;
 
-  ({int workload, int completedToday, List<({Task task, bool isCompleted})> tasks})
-      getTodaysWorkload(DateTime today) {
+  ({
+    int workload,
+    int completedToday,
+    List<({Task task, bool isCompleted})> tasks,
+  })
+  getTodaysWorkload(DateTime today) {
     final key = '${today.year}-${today.month}-${today.day}';
     if (_cachedWorkloadDateKey == key && _cachedTodaysWorkload != null) {
       return _cachedTodaysWorkload!;
@@ -317,10 +325,13 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
       if (due == null) continue;
 
       final dueToday =
-          due.year == today.year && due.month == today.month && due.day == today.day;
+          due.year == today.year &&
+          due.month == today.month &&
+          due.day == today.day;
       final overdue = due.isBefore(today);
       final completedAt = task.completedAt;
-      final wasCompletedToday = task.completed &&
+      final wasCompletedToday =
+          task.completed &&
           completedAt != null &&
           completedAt.year == today.year &&
           completedAt.month == today.month &&
@@ -354,7 +365,9 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
   List<Task> get dueActiveTasks {
     if (_cachedDueActiveTasks != null) return _cachedDueActiveTasks!;
     final list = activeTasks.where((t) => t.parsedDueDate != null).toList()
-      ..sort((a, b) => a.parsedDueDate!.compareTo(b.parsedDueDate!));
+      ..sort(
+        (a, b) => a.effectiveDueDateTime!.compareTo(b.effectiveDueDateTime!),
+      );
     return _cachedDueActiveTasks = List.unmodifiable(list);
   }
 
@@ -441,6 +454,11 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
         final key = '${parsed.year}-${parsed.month}-${parsed.day}';
         (map[key] ??= []).add(task);
       }
+    }
+    for (final tasks in map.values) {
+      tasks.sort(
+        (a, b) => a.effectiveDueDateTime!.compareTo(b.effectiveDueDateTime!),
+      );
     }
     _cachedTasksByDateKey = map;
     return _cachedTasksByDateKey!;
@@ -659,8 +677,8 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
           }
           if (a.dueDate == null) return 1;
           if (b.dueDate == null) return -1;
-          final dateA = a.parsedDueDate;
-          final dateB = b.parsedDueDate;
+          final dateA = a.effectiveDueDateTime;
+          final dateB = b.effectiveDueDateTime;
           if (dateA != null && dateB != null) {
             final dateComp = dateA.compareTo(dateB);
             if (dateComp != 0) return dateComp;
@@ -1240,7 +1258,8 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     const palette = TaskCategory.presetColors;
-    final defaultColor = palette[_categories.length % palette.length].toARGB32();
+    final defaultColor = palette[_categories.length % palette.length]
+        .toARGB32();
     final now = DateTime.now();
     final category = TaskCategory(
       id: const Uuid().v4(),
