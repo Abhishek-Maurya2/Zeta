@@ -11,7 +11,7 @@
 
     <application
         android:label="Zeta"
-        android:name="${applicationName}"
+        android:name=".ZetaApplication"
         android:icon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true">
         <activity
@@ -43,6 +43,13 @@
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
             </intent-filter>
         </activity>
+        <activity
+            android:name=".TasksWidgetActionActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="" />
         <receiver
             android:name=".TasksWidgetProvider"
             android:exported="true"
@@ -50,7 +57,6 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
-                <action android:name="android.intent.action.WALLPAPER_CHANGED" />
                 <action android:name="com.abhishek.zeta.WIDGET_CLICK" />
             </intent-filter>
             <meta-data
@@ -64,7 +70,6 @@
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.appwidget.action.APPWIDGET_OPTIONS_CHANGED" />
-                <action android:name="android.intent.action.WALLPAPER_CHANGED" />
                 <action android:name="com.abhishek.zeta.POMODORO_WIDGET_CLICK" />
             </intent-filter>
             <meta-data

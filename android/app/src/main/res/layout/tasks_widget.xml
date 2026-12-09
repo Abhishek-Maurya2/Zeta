@@ -1,15 +1,22 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_root"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:background="@drawable/tasks_widget_background"
-    android:paddingStart="8dp"
-    android:paddingEnd="8dp">
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/widget_root_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/tasks_widget_background" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:orientation="vertical">
+        android:orientation="vertical"
+        android:paddingStart="8dp"
+        android:paddingEnd="8dp">
 
         <LinearLayout
             android:id="@+id/widget_subtask_header"
@@ -25,15 +32,17 @@
 
             <FrameLayout
                 android:id="@+id/widget_back_container"
-                android:layout_width="40dp"
-                android:layout_height="40dp">
+                android:layout_width="48dp"
+                android:layout_height="48dp">
 
                 <ImageView
                     android:id="@+id/widget_back_bg"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/widget_circle_background"
-                    android:contentDescription="@null" />
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_gravity="center"
+                    android:contentDescription="@null"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/widget_circle_background" />
 
                 <ImageButton
                     android:id="@+id/widget_back"
@@ -43,7 +52,7 @@
                     android:contentDescription="Back to tasks"
                     android:elevation="4dp"
                     android:focusable="true"
-                    android:padding="9dp"
+                    android:padding="13dp"
                     android:scaleType="centerInside"
                     android:src="@drawable/ic_arrow_back"
                     android:stateListAnimator="@null" />
@@ -58,39 +67,43 @@
                 android:fontFamily="sans-serif-medium"
                 android:includeFontPadding="false"
                 android:maxLines="2"
-                android:paddingStart="10dp"
+                android:paddingStart="8dp"
                 android:paddingEnd="4dp"
                 android:textColor="@android:color/white"
                 android:textSize="17sp" />
         </LinearLayout>
 
-        <ListView
-            android:id="@+id/widget_task_list"
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:clipToPadding="false"
-            android:divider="@android:color/transparent"
-            android:dividerHeight="3dp"
-            android:footerDividersEnabled="false"
-            android:headerDividersEnabled="false"
-            android:overScrollMode="never"
-            android:paddingBottom="76dp"
-            android:paddingTop="8dp"
-            android:scrollbars="none" />
+            android:layout_weight="1">
 
-        <TextView
-            android:id="@+id/widget_empty"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:fontFamily="sans-serif"
-            android:gravity="center"
-            android:paddingBottom="56dp"
-            android:text="@string/widget_empty_tasks"
-            android:textColor="@android:color/white"
-            android:textSize="16sp"
-            android:visibility="gone" />
+            <ListView
+                android:id="@+id/widget_task_list"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:divider="@android:color/transparent"
+                android:dividerHeight="3dp"
+                android:footerDividersEnabled="false"
+                android:headerDividersEnabled="false"
+                android:overScrollMode="never"
+                android:paddingTop="8dp"
+                android:paddingBottom="76dp"
+                android:scrollbars="none" />
+
+            <TextView
+                android:id="@+id/widget_empty"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fontFamily="sans-serif"
+                android:gravity="center"
+                android:paddingBottom="56dp"
+                android:text="@string/widget_empty_tasks"
+                android:textColor="@android:color/white"
+                android:textSize="16sp"
+                android:visibility="gone" />
+        </FrameLayout>
     </LinearLayout>
 
     <FrameLayout
@@ -104,8 +117,9 @@
             android:id="@+id/widget_add_bg"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@drawable/tasks_widget_add_background"
-            android:contentDescription="@null" />
+            android:contentDescription="@null"
+            android:scaleType="fitXY"
+            android:src="@drawable/tasks_widget_add_background" />
 
         <ImageButton
             android:id="@+id/widget_add"

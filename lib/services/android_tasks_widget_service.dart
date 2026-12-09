@@ -466,8 +466,9 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     required ThemeMode themeMode,
     required int? deviceAccentColor,
     String? tasksJson,
+    Brightness? platformBrightnessOverride,
   }) {
-    final systemBrightness =
+    final systemBrightness = platformBrightnessOverride ??
         WidgetsBinding.instance.platformDispatcher.platformBrightness;
     final activeBrightness = switch (themeMode) {
       ThemeMode.dark => Brightness.dark,

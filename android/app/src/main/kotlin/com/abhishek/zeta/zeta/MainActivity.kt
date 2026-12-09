@@ -27,6 +27,11 @@ import org.json.JSONObject
 import io.flutter.embedding.android.FlutterView
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.WeakHashMap
 
 class MainActivity : FlutterFragmentActivity() {
@@ -38,6 +43,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val WINDOW_MODE_CHANNEL = "zeta/window_mode"
     private val hookedInsetViews = WeakHashMap<View, Boolean>()
     private val hookedHierarchyGroups = WeakHashMap<ViewGroup, Boolean>()
+    private val widgetIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var initialShortcut: String? = null
     private var initialWidgetAction: Map<String, String>? = null
     private var initialPomodoroWidgetAction: String? = null
@@ -81,6 +87,11 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         refreshDesktopWindowInsets()
+        val appContext = applicationContext
+        widgetIoScope.launch {
+            TasksWidgetProvider.handleConfigurationOrWallpaperChange(appContext)
+            PomodoroWidgetProvider.updateAllWidgets(appContext)
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -466,42 +477,51 @@ class MainActivity : FlutterFragmentActivity() {
                     initialWidgetAction = null
                 }
                 "getPendingTaskToggles" -> {
-                    val prefs = getSharedPreferences(TasksWidgetContract.PREFERENCES, MODE_PRIVATE)
-                    result.success(prefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]")
+                    result.success(TasksWidgetStateStore.getPendingTaskToggles(this))
                 }
                 "clearPendingTaskToggles" -> {
                     val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
-                    BackgroundSyncWorker.clearPendingTaskToggles(this, maxTimestampMs)
-                    result.success(null)
+                    val appContext = applicationContext
+                    widgetIoScope.launch {
+                        BackgroundSyncWorker.clearPendingTaskToggles(appContext, maxTimestampMs)
+                        withContext(Dispatchers.Main) { result.success(null) }
+                    }
                 }
                 "getPendingSubtaskToggles" -> {
-                    val prefs = getSharedPreferences(TasksWidgetContract.PREFERENCES, MODE_PRIVATE)
-                    result.success(prefs.getString(TasksWidgetContract.KEY_PENDING_SUBTASK_TOGGLES, "[]") ?: "[]")
+                    result.success(TasksWidgetStateStore.getPendingSubtaskToggles(this))
                 }
                 "clearPendingSubtaskToggles" -> {
                     val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
-                    BackgroundSyncWorker.clearPendingSubtaskToggles(this, maxTimestampMs)
-                    result.success(null)
+                    val appContext = applicationContext
+                    widgetIoScope.launch {
+                        BackgroundSyncWorker.clearPendingSubtaskToggles(appContext, maxTimestampMs)
+                        withContext(Dispatchers.Main) { result.success(null) }
+                    }
                 }
                 "consumePendingTaskToggles" -> {
-                    val prefs = getSharedPreferences(TasksWidgetContract.PREFERENCES, MODE_PRIVATE)
-                    val raw = prefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]"
                     val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
-                    BackgroundSyncWorker.clearPendingTaskToggles(this, maxTimestampMs)
-                    result.success(raw)
+                    val appContext = applicationContext
+                    widgetIoScope.launch {
+                        val raw = TasksWidgetStateStore.getPendingTaskToggles(appContext)
+                        BackgroundSyncWorker.clearPendingTaskToggles(appContext, maxTimestampMs)
+                        withContext(Dispatchers.Main) { result.success(raw) }
+                    }
                 }
                 "updateWidget" -> {
                     val args = call.arguments as? Map<*, *>
                     if (args == null) {
                         result.error("invalid_arguments", "Widget data is missing", null)
                     } else {
-                        WidgetPaletteStore.updateTasksWidgetPreferences(
-                            context = this,
-                            args = args,
-                            includeTasks = true,
-                        )
-                        TasksWidgetProvider.refreshAll(this)
-                        result.success(null)
+                        val appContext = applicationContext
+                        widgetIoScope.launch {
+                            WidgetPaletteStore.updateTasksWidgetPreferences(
+                                context = appContext,
+                                args = args,
+                                includeTasks = true,
+                            )
+                            TasksWidgetProvider.refreshAll(appContext)
+                            withContext(Dispatchers.Main) { result.success(null) }
+                        }
                     }
                 }
                 "finishConfigureWidget" -> {
@@ -548,13 +568,16 @@ class MainActivity : FlutterFragmentActivity() {
                     if (args == null) {
                         result.error("invalid_arguments", "Pomodoro widget data is missing", null)
                     } else {
-                        WidgetPaletteStore.updatePomodoroWidgetPreferences(
-                            context = this,
-                            args = args,
-                            includeTimerState = true,
-                        )
-                        PomodoroWidgetProvider.updateAllWidgets(this)
-                        result.success(null)
+                        val appContext = applicationContext
+                        widgetIoScope.launch {
+                            WidgetPaletteStore.updatePomodoroWidgetPreferences(
+                                context = appContext,
+                                args = args,
+                                includeTimerState = true,
+                            )
+                            PomodoroWidgetProvider.updateAllWidgets(appContext)
+                            withContext(Dispatchers.Main) { result.success(null) }
+                        }
                     }
                 }
                 else -> result.notImplemented()

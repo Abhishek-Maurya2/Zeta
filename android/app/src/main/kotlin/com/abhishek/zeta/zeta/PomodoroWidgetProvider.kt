@@ -8,13 +8,17 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
-import org.json.JSONObject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class PomodoroWidgetProvider : AppWidgetProvider() {
 
@@ -57,8 +61,16 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
         if (action == Intent.ACTION_WALLPAPER_CHANGED ||
             action == Intent.ACTION_CONFIGURATION_CHANGED
         ) {
-            TasksWidgetProvider.checkAndEnqueuePaletteRefreshIfNeeded(context)
-            updateAllWidgets(context)
+            val appContext = context.applicationContext
+            val pendingResult = goAsync()
+            receiverScope.launch {
+                try {
+                    TasksWidgetProvider.checkAndEnqueuePaletteRefreshIfNeeded(appContext)
+                    updateAllWidgets(appContext)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
         } else if (action == PomodoroWidgetContract.BROADCAST_WIDGET_CLICK) {
             val widgetAction = intent.getStringExtra(PomodoroWidgetContract.EXTRA_ACTION) ?: return
             val channel = MainActivity.activePomodoroWidgetChannel
@@ -91,6 +103,8 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
+        private val receiverScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         fun updateAllWidgets(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, PomodoroWidgetProvider::class.java)
@@ -147,59 +161,16 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
             val modeLabel = prefs.getString(PomodoroWidgetContract.KEY_MODE_LABEL, "Focus") ?: "Focus"
             val sessionTitle = prefs.getString(PomodoroWidgetContract.KEY_SESSION_TITLE, "") ?: ""
 
-            val isNight = (context.resources.configuration.uiMode and
-                Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-            val useDark = when (prefs.getString(PomodoroWidgetContract.KEY_THEME_MODE, "system")) {
-                "dark" -> true
-                "light" -> false
-                else -> isNight
-            }
-            val paletteJsonKey = if (useDark) {
-                PomodoroWidgetContract.KEY_DARK_PALETTE_JSON
-            } else {
-                PomodoroWidgetContract.KEY_LIGHT_PALETTE_JSON
-            }
-            val paletteJson = prefs.getString(paletteJsonKey, null)?.let { raw ->
-                runCatching { JSONObject(raw) }.getOrNull()
-            }
-
-            fun resolveColor(jsonKey: String, prefKey: String, defaultColor: Int): Int {
-                if (paletteJson != null && paletteJson.has(jsonKey)) {
-                    return paletteJson.optInt(jsonKey, defaultColor)
-                }
-                return prefs.getInt(prefKey, defaultColor)
-            }
-
-            val surfaceContainer = resolveColor(
-                "surfaceContainer",
-                PomodoroWidgetContract.KEY_SURFACE_CONTAINER,
-                Color.parseColor(if (useDark) "#1E2530" else "#E9F1FA"),
+            val palette = WidgetPaletteResolver.resolvePomodoroPalette(
+                prefs,
+                TasksWidgetStateStore.isSystemNightMode(context),
             )
-            val onSurface = resolveColor(
-                "onSurface",
-                PomodoroWidgetContract.KEY_ON_SURFACE,
-                Color.parseColor(if (useDark) "#E2E8F0" else "#1D3549"),
-            )
-            val primaryContainer = resolveColor(
-                "primaryContainer",
-                PomodoroWidgetContract.KEY_PRIMARY_CONTAINER,
-                Color.parseColor(if (useDark) "#2B4C7E" else "#CDE5FF"),
-            )
-            val onPrimaryContainer = resolveColor(
-                "onPrimaryContainer",
-                PomodoroWidgetContract.KEY_ON_PRIMARY_CONTAINER,
-                Color.parseColor(if (useDark) "#D6E3FF" else "#001D36"),
-            )
-            val secondaryContainer = resolveColor(
-                "secondaryContainer",
-                PomodoroWidgetContract.KEY_SECONDARY_CONTAINER,
-                Color.parseColor(if (useDark) "#383654" else "#E6DFFF"),
-            )
-            val onSecondaryContainer = resolveColor(
-                "onSecondaryContainer",
-                PomodoroWidgetContract.KEY_ON_SECONDARY_CONTAINER,
-                Color.parseColor(if (useDark) "#E4DFFF" else "#211842"),
-            )
+            val surfaceContainer = palette.surfaceContainer
+            val onSurface = palette.onSurface
+            val primaryContainer = palette.primaryContainer
+            val onPrimaryContainer = palette.onPrimaryContainer
+            val secondaryContainer = palette.secondaryContainer
+            val onSecondaryContainer = palette.onSecondaryContainer
 
             val views = RemoteViews(context.packageName, layoutId)
 
@@ -271,6 +242,7 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
             // Click handlers
             val openIntent = Intent(context, MainActivity::class.java).apply {
                 action = "com.abhishek.zeta.POMODORO.OPEN"
+                data = Uri.parse("zeta://pomodoro-widget/$appWidgetId/open")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(PomodoroWidgetContract.EXTRA_ACTION, PomodoroWidgetContract.ACTION_OPEN_POMODORO)
             }
@@ -307,6 +279,7 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
         ): PendingIntent {
             val intent = Intent(context, PomodoroWidgetProvider::class.java).apply {
                 this.action = PomodoroWidgetContract.BROADCAST_WIDGET_CLICK
+                data = Uri.parse("zeta://pomodoro-widget/$appWidgetId/$action")
                 putExtra(PomodoroWidgetContract.EXTRA_ACTION, action)
             }
             val requestCode = appWidgetId * 10 + requestCodeOffset

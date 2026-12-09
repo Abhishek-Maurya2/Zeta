@@ -253,12 +253,26 @@ class AndroidPomodoroWidgetService with WidgetsBindingObserver {
     );
   }
 
+  @visibleForTesting
+  static Map<String, Object> buildPomodoroWidgetPalettePayload({
+    required ColorScheme lightScheme,
+    required ColorScheme darkScheme,
+    required ThemeMode themeMode,
+    Brightness? platformBrightnessOverride,
+  }) => _buildPaletteMap(
+    lightScheme: lightScheme,
+    darkScheme: darkScheme,
+    themeMode: themeMode,
+    platformBrightnessOverride: platformBrightnessOverride,
+  );
+
   static Map<String, Object> _buildPaletteMap({
     required ColorScheme lightScheme,
     required ColorScheme darkScheme,
     required ThemeMode themeMode,
+    Brightness? platformBrightnessOverride,
   }) {
-    final systemBrightness =
+    final systemBrightness = platformBrightnessOverride ??
         WidgetsBinding.instance.platformDispatcher.platformBrightness;
     final activeBrightness = switch (themeMode) {
       ThemeMode.dark => Brightness.dark,

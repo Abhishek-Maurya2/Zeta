@@ -1,130 +1,136 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_task_row"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/tasks_widget_row_background"
-    android:clickable="true"
-    android:focusable="true"
-    android:foreground="@drawable/widget_state_layer_18dp"
-    android:gravity="top"
-    android:minHeight="38dp"
-    android:orientation="horizontal"
-    android:paddingStart="5dp"
-    android:paddingTop="7dp"
-    android:paddingEnd="8dp"
-    android:paddingBottom="7dp">
+    android:foreground="@drawable/widget_state_layer_18dp">
 
-    <FrameLayout
-        android:id="@+id/widget_checkbox_touch"
-        android:layout_width="32dp"
-        android:layout_height="24dp"
-        android:clickable="true"
-        android:contentDescription="Complete task"
-        android:focusable="true"
-        android:foreground="@drawable/widget_state_layer_circle">
-
-        <ImageView
-            android:id="@+id/widget_checkbox"
-            android:layout_width="22dp"
-            android:layout_height="22dp"
-            android:layout_gravity="center"
-            android:contentDescription=""
-            android:src="@drawable/widget_checkbox_outline" />
-
-        <ImageView
-            android:id="@+id/widget_checkbox_check"
-            android:layout_width="14dp"
-            android:layout_height="14dp"
-            android:layout_gravity="center"
-            android:contentDescription=""
-            android:src="@drawable/widget_check_icon"
-            android:visibility="gone" />
-    </FrameLayout>
+    <ImageView
+        android:id="@+id/widget_task_row_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="fitXY"
+        android:src="@drawable/tasks_widget_row_background" />
 
     <LinearLayout
-        android:id="@+id/widget_title_touch"
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:clickable="true"
-        android:focusable="true"
         android:gravity="top"
-        android:orientation="vertical"
-        android:paddingEnd="0dp">
+        android:minHeight="38dp"
+        android:orientation="horizontal"
+        android:paddingStart="5dp"
+        android:paddingTop="7dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="7dp">
 
-        <TextView
-            android:id="@+id/widget_task_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif"
-            android:gravity="center_vertical"
-            android:includeFontPadding="false"
-            android:maxLines="2"
-            android:minHeight="24dp"
-            android:paddingStart="4dp"
-            android:textColor="@android:color/white"
-            android:textSize="17sp" />
+        <FrameLayout
+            android:id="@+id/widget_checkbox_touch"
+            android:layout_width="32dp"
+            android:layout_height="24dp"
+            android:contentDescription="Complete task"
+            android:foreground="@drawable/widget_state_layer_circle">
+
+            <ImageView
+                android:id="@+id/widget_checkbox"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:contentDescription=""
+                android:src="@drawable/widget_checkbox_outline" />
+
+            <ImageView
+                android:id="@+id/widget_checkbox_check"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:layout_gravity="center"
+                android:contentDescription=""
+                android:src="@drawable/widget_check_icon"
+                android:visibility="gone" />
+        </FrameLayout>
 
         <LinearLayout
-            android:id="@+id/widget_meta_container"
-            android:layout_width="match_parent"
+            android:id="@+id/widget_title_touch"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingTop="6dp">
+            android:layout_weight="1"
+            android:gravity="top"
+            android:orientation="vertical"
+            android:paddingEnd="0dp">
+
+            <TextView
+                android:id="@+id/widget_task_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:maxLines="2"
+                android:minHeight="24dp"
+                android:paddingStart="4dp"
+                android:textColor="@android:color/white"
+                android:textSize="17sp" />
 
             <LinearLayout
-                android:id="@+id/widget_due_container"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="10dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <ImageView
-                    android:id="@+id/widget_due_icon"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_marginEnd="4dp"
-                    android:contentDescription=""
-                    android:src="@drawable/ic_clock_rounded" />
-
-                <TextView
-                    android:id="@+id/widget_task_due"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:fontFamily="sans-serif"
-                    android:maxLines="1"
-                    android:textColor="@android:color/white"
-                    android:textSize="15sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/widget_subtasks_container"
-                android:layout_width="wrap_content"
+                android:id="@+id/widget_meta_container"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
-                android:orientation="horizontal">
+                android:orientation="horizontal"
+                android:paddingTop="6dp">
 
-                <ImageView
-                    android:id="@+id/widget_subtasks_icon"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:layout_marginEnd="4dp"
-                    android:contentDescription=""
-                    android:src="@drawable/ic_checklist_rounded" />
-
-                <TextView
-                    android:id="@+id/widget_task_subtasks"
+                <LinearLayout
+                    android:id="@+id/widget_due_container"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif"
-                    android:maxLines="1"
-                    android:textColor="@android:color/white"
-                    android:textSize="15sp" />
+                    android:layout_marginEnd="10dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/widget_due_icon"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_marginEnd="4dp"
+                        android:contentDescription=""
+                        android:src="@drawable/ic_clock_rounded" />
+
+                    <TextView
+                        android:id="@+id/widget_task_due"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="sans-serif"
+                        android:maxLines="1"
+                        android:textColor="@android:color/white"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/widget_subtasks_container"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/widget_subtasks_icon"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_marginEnd="4dp"
+                        android:contentDescription=""
+                        android:src="@drawable/ic_checklist_rounded" />
+
+                    <TextView
+                        android:id="@+id/widget_task_subtasks"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="sans-serif"
+                        android:maxLines="1"
+                        android:textColor="@android:color/white"
+                        android:textSize="15sp" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+</FrameLayout>

@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:material_ui/material_ui.dart' show Brightness, Color, ColorScheme, ThemeMode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zeta/database/account_scope.dart';
 import 'package:zeta/database/app_database.dart';
@@ -7,6 +8,7 @@ import 'package:zeta/database/daos/sync_outbox_dao.dart';
 import 'package:zeta/database/daos/task_dao.dart';
 import 'package:zeta/models/pomodoro.dart';
 import 'package:zeta/models/task.dart';
+import 'package:zeta/services/android_pomodoro_widget_service.dart';
 import 'package:zeta/services/android_tasks_widget_service.dart';
 import 'package:zeta/services/background_sync_worker.dart';
 
@@ -192,5 +194,88 @@ void main() {
       {'id': 's1', 'title': 'First', 'completed': true},
       {'id': 's2', 'title': 'Second', 'completed': false},
     ]);
+  });
+
+  test('buildTasksWidgetPalettePayload includes light and dark maps and follows themeMode', () {
+    const config = TasksWidgetConfig();
+    final lightSystemPayload =
+        AndroidTasksWidgetService.buildTasksWidgetPalettePayload(
+      config: config,
+      themeMode: ThemeMode.system,
+      deviceAccentColor: 0xFF6750A4,
+      platformBrightnessOverride: Brightness.light,
+    );
+    final darkSystemPayload =
+        AndroidTasksWidgetService.buildTasksWidgetPalettePayload(
+      config: config,
+      themeMode: ThemeMode.system,
+      deviceAccentColor: 0xFF6750A4,
+      platformBrightnessOverride: Brightness.dark,
+    );
+    final forcedDarkPayload =
+        AndroidTasksWidgetService.buildTasksWidgetPalettePayload(
+      config: config,
+      themeMode: ThemeMode.dark,
+      deviceAccentColor: 0xFF6750A4,
+      platformBrightnessOverride: Brightness.light,
+    );
+
+    expect(lightSystemPayload['themeMode'], 'system');
+    expect(lightSystemPayload['light'], isA<Map<String, int>>());
+    expect(lightSystemPayload['dark'], isA<Map<String, int>>());
+    final lightMap = lightSystemPayload['light']! as Map<String, int>;
+    final darkMap = lightSystemPayload['dark']! as Map<String, int>;
+    expect(lightSystemPayload['bgColor'], lightMap['bgColor']);
+    expect(darkSystemPayload['bgColor'], darkMap['bgColor']);
+    expect(forcedDarkPayload['bgColor'], darkMap['bgColor']);
+    expect(lightMap['bgColor'], isNot(equals(darkMap['bgColor'])));
+  });
+
+  test('buildPomodoroWidgetPalettePayload includes light and dark maps and follows themeMode', () {
+    final lightScheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF6750A4),
+      brightness: Brightness.light,
+    );
+    final darkScheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF6750A4),
+      brightness: Brightness.dark,
+    );
+
+    final systemLight =
+        AndroidPomodoroWidgetService.buildPomodoroWidgetPalettePayload(
+      lightScheme: lightScheme,
+      darkScheme: darkScheme,
+      themeMode: ThemeMode.system,
+      platformBrightnessOverride: Brightness.light,
+    );
+    final systemDark =
+        AndroidPomodoroWidgetService.buildPomodoroWidgetPalettePayload(
+      lightScheme: lightScheme,
+      darkScheme: darkScheme,
+      themeMode: ThemeMode.system,
+      platformBrightnessOverride: Brightness.dark,
+    );
+    final forcedLight =
+        AndroidPomodoroWidgetService.buildPomodoroWidgetPalettePayload(
+      lightScheme: lightScheme,
+      darkScheme: darkScheme,
+      themeMode: ThemeMode.light,
+      platformBrightnessOverride: Brightness.dark,
+    );
+
+    expect(systemLight['light'], isA<Map<String, int>>());
+    expect(systemLight['dark'], isA<Map<String, int>>());
+    expect(
+      systemLight['surfaceContainer'],
+      lightScheme.surfaceContainerHigh.toARGB32(),
+    );
+    expect(
+      systemDark['surfaceContainer'],
+      darkScheme.surfaceContainerHigh.toARGB32(),
+    );
+    expect(
+      forcedLight['surfaceContainer'],
+      lightScheme.surfaceContainerHigh.toARGB32(),
+    );
   });
 }

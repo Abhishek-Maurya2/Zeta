@@ -21,11 +21,13 @@ import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
 import java.util.concurrent.TimeUnit
 
 class BackgroundSyncWorker(
@@ -36,27 +38,31 @@ class BackgroundSyncWorker(
     override suspend fun doWork(): Result {
         val checkPaletteOnly = inputData.getBoolean(EXTRA_CHECK_PALETTE_ONLY, false)
         if (checkPaletteOnly) {
-            val widgetPrefs = applicationContext.getSharedPreferences(
-                TasksWidgetContract.PREFERENCES,
-                Context.MODE_PRIVATE,
-            )
-            val pendingToggles = widgetPrefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]"
-            val pendingSubtaskToggles = widgetPrefs.getString(TasksWidgetContract.KEY_PENDING_SUBTASK_TOGGLES, "[]") ?: "[]"
-            val hasPendingToggles = (pendingToggles.isNotBlank() && pendingToggles != "[]") ||
-                (pendingSubtaskToggles.isNotBlank() && pendingSubtaskToggles != "[]")
+            val accentChanged = WidgetPaletteStore.hasDeviceAccentChanged(applicationContext)
+            val uiModeChanged = WidgetPaletteStore.hasSystemNightModeChanged(applicationContext)
+            val hasPendingToggles = TasksWidgetStateStore.hasPendingToggles(applicationContext)
             val hasPendingSessions = PomodoroNotificationService
                 .getCompletedSessionsList(applicationContext)
                 .isNotEmpty()
-            if (!WidgetPaletteStore.hasDeviceAccentChanged(applicationContext) &&
-                !hasPendingToggles &&
-                !hasPendingSessions
-            ) {
+
+            if (uiModeChanged && !accentChanged && WidgetPaletteStore.hasCachedLightAndDarkPalettes(applicationContext)) {
+                withContext(Dispatchers.IO) {
+                    val isNight = TasksWidgetStateStore.isSystemNightMode(applicationContext)
+                    TasksWidgetStateStore.updateLastSystemNightMode(applicationContext, isNight)
+                }
+                TasksWidgetProvider.refreshAll(applicationContext)
+                PomodoroWidgetProvider.updateAllWidgets(applicationContext)
+                if (!hasPendingToggles && !hasPendingSessions) {
+                    return Result.success()
+                }
+            } else if (!accentChanged && !uiModeChanged && !hasPendingToggles && !hasPendingSessions) {
                 return Result.success()
             }
         }
 
         val syncCompleted = CompletableDeferred<Boolean>()
         var engine: FlutterEngine? = null
+        val workerIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
         try {
             withContext(Dispatchers.Main) {
@@ -76,32 +82,28 @@ class BackgroundSyncWorker(
                 channel.setMethodCallHandler { call, result ->
                     when (call.method) {
                         "getPendingTaskToggles" -> {
-                            val prefs = applicationContext.getSharedPreferences(
-                                TasksWidgetContract.PREFERENCES,
-                                Context.MODE_PRIVATE,
-                            )
-                            result.success(
-                                prefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]",
-                            )
+                            result.success(TasksWidgetStateStore.getPendingTaskToggles(applicationContext))
                         }
                         "clearPendingTaskToggles" -> {
                             val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
-                            clearPendingTaskToggles(applicationContext, maxTimestampMs)
-                            result.success(null)
+                            workerIoScope.launch {
+                                clearPendingTaskToggles(applicationContext, maxTimestampMs)
+                                withContext(Dispatchers.Main) {
+                                    result.success(null)
+                                }
+                            }
                         }
                         "getPendingSubtaskToggles" -> {
-                            val prefs = applicationContext.getSharedPreferences(
-                                TasksWidgetContract.PREFERENCES,
-                                Context.MODE_PRIVATE,
-                            )
-                            result.success(
-                                prefs.getString(TasksWidgetContract.KEY_PENDING_SUBTASK_TOGGLES, "[]") ?: "[]",
-                            )
+                            result.success(TasksWidgetStateStore.getPendingSubtaskToggles(applicationContext))
                         }
                         "clearPendingSubtaskToggles" -> {
                             val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
-                            clearPendingSubtaskToggles(applicationContext, maxTimestampMs)
-                            result.success(null)
+                            workerIoScope.launch {
+                                clearPendingSubtaskToggles(applicationContext, maxTimestampMs)
+                                withContext(Dispatchers.Main) {
+                                    result.success(null)
+                                }
+                            }
                         }
                         "getPendingPomodoroSessions" -> {
                             result.success(
@@ -119,15 +121,16 @@ class BackgroundSyncWorker(
                         "refreshTasksWidget" -> {
                             val tasksJson = call.arguments?.toString()
                             if (tasksJson != null) {
-                                applicationContext.getSharedPreferences(
-                                    TasksWidgetContract.PREFERENCES,
-                                    Context.MODE_PRIVATE,
-                                ).edit()
-                                    .putString(TasksWidgetContract.KEY_TASKS, tasksJson)
-                                    .apply()
-                                TasksWidgetProvider.refreshAll(applicationContext)
+                                workerIoScope.launch {
+                                    TasksWidgetStateStore.setTasksJson(applicationContext, tasksJson)
+                                    TasksWidgetProvider.refreshAll(applicationContext)
+                                    withContext(Dispatchers.Main) {
+                                        result.success(null)
+                                    }
+                                }
+                            } else {
+                                result.success(null)
                             }
-                            result.success(null)
                         }
                         "getDeviceAccentColor" -> {
                             result.success(TasksWidgetProvider.deviceAccentColor(applicationContext))
@@ -137,25 +140,32 @@ class BackgroundSyncWorker(
                             if (args != null) {
                                 val accentColor = (args["deviceAccentColor"] as? Number)?.toInt()
                                     ?: TasksWidgetProvider.deviceAccentColor(applicationContext)
-                                (args["tasks"] as? Map<*, *>)?.let { tasksArgs ->
-                                    WidgetPaletteStore.updateTasksWidgetPreferences(
-                                        context = applicationContext,
-                                        args = tasksArgs,
-                                        includeTasks = false,
-                                        deviceAccentColor = accentColor,
-                                    )
+                                workerIoScope.launch {
+                                    (args["tasks"] as? Map<*, *>)?.let { tasksArgs ->
+                                        WidgetPaletteStore.updateTasksWidgetPreferences(
+                                            context = applicationContext,
+                                            args = tasksArgs,
+                                            includeTasks = false,
+                                            deviceAccentColor = accentColor,
+                                        )
+                                    }
+                                    (args["pomodoro"] as? Map<*, *>)?.let { pomodoroArgs ->
+                                        WidgetPaletteStore.updatePomodoroWidgetPreferences(
+                                            context = applicationContext,
+                                            args = pomodoroArgs,
+                                            includeTimerState = false,
+                                            deviceAccentColor = accentColor,
+                                        )
+                                    }
+                                    TasksWidgetProvider.refreshAll(applicationContext)
+                                    PomodoroWidgetProvider.updateAllWidgets(applicationContext)
+                                    withContext(Dispatchers.Main) {
+                                        result.success(null)
+                                    }
                                 }
-                                (args["pomodoro"] as? Map<*, *>)?.let { pomodoroArgs ->
-                                    WidgetPaletteStore.updatePomodoroWidgetPreferences(
-                                        context = applicationContext,
-                                        args = pomodoroArgs,
-                                        includeTimerState = false,
-                                    )
-                                }
-                                TasksWidgetProvider.refreshAll(applicationContext)
-                                PomodoroWidgetProvider.updateAllWidgets(applicationContext)
+                            } else {
+                                result.success(null)
                             }
-                            result.success(null)
                         }
                         "completeSync" -> {
                             val args = call.arguments as? Map<*, *>
@@ -259,32 +269,19 @@ class BackgroundSyncWorker(
         }
 
         internal fun clearPendingTaskToggles(context: Context, maxTimestampMs: Long) {
-            clearPendingTogglesForKey(context, TasksWidgetContract.KEY_PENDING_TOGGLES, maxTimestampMs)
+            TasksWidgetStateStore.clearPendingToggles(
+                context,
+                TasksWidgetContract.KEY_PENDING_TOGGLES,
+                maxTimestampMs,
+            )
         }
 
         internal fun clearPendingSubtaskToggles(context: Context, maxTimestampMs: Long) {
-            clearPendingTogglesForKey(context, TasksWidgetContract.KEY_PENDING_SUBTASK_TOGGLES, maxTimestampMs)
-        }
-
-        private fun clearPendingTogglesForKey(context: Context, key: String, maxTimestampMs: Long) {
-            val prefs = context.getSharedPreferences(
-                TasksWidgetContract.PREFERENCES,
-                Context.MODE_PRIVATE,
+            TasksWidgetStateStore.clearPendingToggles(
+                context,
+                TasksWidgetContract.KEY_PENDING_SUBTASK_TOGGLES,
+                maxTimestampMs,
             )
-            val raw = prefs.getString(key, "[]") ?: "[]"
-            val remaining = JSONArray()
-            runCatching {
-                val arr = JSONArray(raw)
-                for (i in 0 until arr.length()) {
-                    val obj = arr.optJSONObject(i) ?: continue
-                    if (obj.optLong("updatedAtMs", 0L) > maxTimestampMs) {
-                        remaining.put(obj)
-                    }
-                }
-            }
-            prefs.edit()
-                .putString(key, remaining.toString())
-                .apply()
         }
     }
 }

@@ -2,10 +2,31 @@ package com.abhishek.zeta.zeta
 
 import android.appwidget.AppWidgetManager
 import android.content.Intent
+import android.util.Log
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
-import android.view.View
 import org.json.JSONArray
+
+internal object TasksWidgetIdHasher {
+    private const val FNV_OFFSET_BASIS_32 = 0x811c9dc5.toInt()
+    private const val FNV_PRIME_32 = 0x01000193
+
+    fun stableHash32(key: String): Int {
+        var hash = FNV_OFFSET_BASIS_32
+        for (i in key.indices) {
+            hash = hash xor key[i].code
+            hash *= FNV_PRIME_32
+        }
+        return hash
+    }
+
+    /**
+     * Mixes [paletteGeneration] into the upper 32 bits of the 64-bit item ID so
+     * launcher RemoteViews caches never serve stale-colored rows across theme changes.
+     */
+    fun computeItemId(paletteGeneration: Int, key: String): Long =
+        (paletteGeneration.toLong() shl 32) or (stableHash32(key).toLong() and 0xFFFFFFFFL)
+}
 
 class TasksWidgetRemoteViewsService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory {
@@ -25,12 +46,13 @@ private class TasksWidgetFactory(
     private var activeParentTask: WidgetTaskRow? = null
     private var subtaskRows: List<WidgetSubtaskRow> = emptyList()
     private var palette = TasksWidgetProvider.widgetPalette(context)
+    private var paletteGeneration: Int = 0
 
     override fun onCreate() = Unit
 
     override fun onDataSetChanged() {
-        val allTasks = TasksWidgetProvider.taskRows(context)
-        val expandedId = TasksWidgetProvider.expandedTaskId(context, appWidgetId)
+        val allTasks = TasksWidgetStateStore.getTaskRows(context)
+        val expandedId = TasksWidgetStateStore.getExpandedTaskId(context, appWidgetId)
         val parent = if (expandedId != null) {
             allTasks.firstOrNull { it.id == expandedId && it.subtaskItems.isNotEmpty() }
         } else {
@@ -46,6 +68,7 @@ private class TasksWidgetFactory(
             rows = allTasks
         }
         palette = TasksWidgetProvider.widgetPalette(context)
+        paletteGeneration = TasksWidgetStateStore.getPaletteGeneration(context)
     }
 
     override fun onDestroy() {
@@ -60,118 +83,26 @@ private class TasksWidgetFactory(
         val parent = activeParentTask
         if (parent != null) {
             val subtask = subtaskRows.getOrNull(position) ?: return null
-            return bindSubtaskRow(parent, subtask)
+            return TasksWidgetProvider.bindSubtaskRow(context, parent, subtask, palette)
         }
         val row = rows.getOrNull(position) ?: return null
-        val views = RemoteViews(context.packageName, R.layout.tasks_widget_row)
-
-        val isDue = row.isDue
-        val cardBg = if (isDue) palette.pendingCardColor else palette.cardColor
-        val titleColor = if (isDue) palette.pendingCardOnColor else palette.cardOnColor
-        val metaColor = if (isDue) palette.pendingCardMetaColor else palette.cardMetaColor
-
-        TasksWidgetProvider.tintBackground(views, R.id.widget_task_row, cardBg)
-        views.setTextViewText(R.id.widget_task_title, row.title)
-        views.setTextColor(R.id.widget_task_title, titleColor)
-        views.setTextViewTextSize(R.id.widget_task_title, android.util.TypedValue.COMPLEX_UNIT_SP, palette.titleFontSizeSp)
-        if (row.due.isBlank() && row.subtasks.isBlank()) {
-            views.setViewVisibility(R.id.widget_meta_container, View.GONE)
-        } else {
-            views.setViewVisibility(R.id.widget_meta_container, View.VISIBLE)
-            if (row.due.isBlank()) {
-                views.setViewVisibility(R.id.widget_due_container, View.GONE)
-            } else {
-                views.setTextViewText(R.id.widget_task_due, row.due)
-                views.setTextColor(R.id.widget_task_due, metaColor)
-                views.setTextViewTextSize(R.id.widget_task_due, android.util.TypedValue.COMPLEX_UNIT_SP, palette.metaFontSizeSp)
-                views.setInt(R.id.widget_due_icon, "setColorFilter", metaColor)
-                views.setViewVisibility(R.id.widget_due_container, View.VISIBLE)
-            }
-            if (row.subtasks.isBlank()) {
-                views.setViewVisibility(R.id.widget_subtasks_container, View.GONE)
-            } else {
-                views.setTextViewText(R.id.widget_task_subtasks, row.subtasks)
-                views.setTextColor(R.id.widget_task_subtasks, metaColor)
-                views.setTextViewTextSize(R.id.widget_task_subtasks, android.util.TypedValue.COMPLEX_UNIT_SP, palette.metaFontSizeSp)
-                views.setInt(R.id.widget_subtasks_icon, "setColorFilter", metaColor)
-                views.setViewVisibility(R.id.widget_subtasks_container, View.VISIBLE)
-            }
-        }
-
-        bindCheckbox(views, row.completed, metaColor)
-
-        // Checkbox: toggle action (handled as broadcast, no app launch)
-        views.setOnClickFillInIntent(
-            R.id.widget_checkbox_touch,
-            TasksWidgetProvider.fillInIntent(TasksWidgetContract.ACTION_TOGGLE, row.id),
-        )
-        // Card area (outside checkbox): open subtasks if present, otherwise edit in app
-        val rowAction = if (row.subtaskItems.isNotEmpty()) {
-            TasksWidgetContract.ACTION_OPEN_SUBTASKS
-        } else {
-            TasksWidgetContract.ACTION_EDIT
-        }
-        views.setOnClickFillInIntent(
-            R.id.widget_task_row,
-            TasksWidgetProvider.fillInIntent(rowAction, row.id),
-        )
-        views.setOnClickFillInIntent(
-            R.id.widget_title_touch,
-            TasksWidgetProvider.fillInIntent(rowAction, row.id),
-        )
-        return views
-    }
-
-    private fun bindSubtaskRow(parent: WidgetTaskRow, subtask: WidgetSubtaskRow): RemoteViews {
-        val views = RemoteViews(context.packageName, R.layout.tasks_widget_row)
-        TasksWidgetProvider.tintBackground(views, R.id.widget_task_row, palette.cardColor)
-        views.setTextViewText(R.id.widget_task_title, subtask.title)
-        views.setTextColor(R.id.widget_task_title, palette.cardOnColor)
-        views.setTextViewTextSize(R.id.widget_task_title, android.util.TypedValue.COMPLEX_UNIT_SP, palette.titleFontSizeSp)
-        views.setViewVisibility(R.id.widget_meta_container, View.GONE)
-
-        bindCheckbox(views, subtask.completed, palette.cardMetaColor)
-
-        views.setOnClickFillInIntent(
-            R.id.widget_checkbox_touch,
-            TasksWidgetProvider.fillInIntent(TasksWidgetContract.ACTION_TOGGLE_SUBTASK, parent.id, subtask.id),
-        )
-        views.setOnClickFillInIntent(
-            R.id.widget_task_row,
-            TasksWidgetProvider.fillInIntent(TasksWidgetContract.ACTION_EDIT, parent.id),
-        )
-        views.setOnClickFillInIntent(
-            R.id.widget_title_touch,
-            TasksWidgetProvider.fillInIntent(TasksWidgetContract.ACTION_EDIT, parent.id),
-        )
-        return views
-    }
-
-    private fun bindCheckbox(views: RemoteViews, completed: Boolean, outlineColor: Int) {
-        if (completed) {
-            views.setImageViewResource(R.id.widget_checkbox, R.drawable.widget_checkbox_filled)
-            views.setInt(R.id.widget_checkbox, "setColorFilter", palette.primary)
-            views.setImageViewResource(R.id.widget_checkbox_check, R.drawable.widget_check_icon)
-            views.setInt(R.id.widget_checkbox_check, "setColorFilter", palette.onPrimary)
-            views.setViewVisibility(R.id.widget_checkbox_check, View.VISIBLE)
-        } else {
-            views.setImageViewResource(R.id.widget_checkbox, R.drawable.widget_checkbox_outline)
-            views.setInt(R.id.widget_checkbox, "setColorFilter", outlineColor)
-            views.setViewVisibility(R.id.widget_checkbox_check, View.GONE)
-        }
+        return TasksWidgetProvider.bindTaskRow(context, row, palette)
     }
 
     override fun getLoadingView(): RemoteViews? = null
     override fun getViewTypeCount(): Int = 1
+
     override fun getItemId(position: Int): Long {
         val parent = activeParentTask
-        return if (parent != null) {
+        val key = if (parent != null) {
             val subId = subtaskRows.getOrNull(position)?.id ?: return position.toLong()
-            "${parent.id}::$subId".hashCode().toLong()
+            "${parent.id}::$subId"
         } else {
-            rows.getOrNull(position)?.id?.hashCode()?.toLong() ?: position.toLong()
+            rows.getOrNull(position)?.id ?: return position.toLong()
         }
+        return TasksWidgetIdHasher.computeItemId(paletteGeneration, key)
     }
+
     override fun hasStableIds(): Boolean = true
 }
 
@@ -191,6 +122,8 @@ internal data class WidgetTaskRow(
     val completed: Boolean,
 ) {
     companion object {
+        private const val TAG = "WidgetTaskRow"
+
         fun decode(json: String): List<WidgetTaskRow> = runCatching {
             val array = JSONArray(json)
             (0 until array.length()).mapNotNull { index ->
@@ -222,6 +155,8 @@ internal data class WidgetTaskRow(
                     completed = item.optBoolean("completed", false),
                 )
             }
+        }.onFailure { error ->
+            Log.e(TAG, "Failed to decode tasks widget JSON", error)
         }.getOrDefault(emptyList())
     }
 }
