@@ -391,8 +391,8 @@ class _TaskCardItemState extends State<TaskCardItem> {
             isExpanded
                 ? Symbols.collapse_all_rounded
                 : Symbols.expand_all_rounded,
-            size: 18,
-            fontWeight: FontWeight.w800,
+            size: 20,
+            fontWeight: FontWeight.w900,
           ),
         ],
       ),

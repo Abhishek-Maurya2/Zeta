@@ -60,7 +60,7 @@ void main() {
   }
 
   testWidgets(
-    'TasksFilterBar shows 3 categories on large, 2 on medium, and 1 on compact with icons only when selected',
+    'TasksFilterBar shows 3 categories on large, 2 on medium and compact with icons only when selected',
     (tester) async {
       final provider = TaskProvider();
       await tester.pump(const Duration(milliseconds: 50));
@@ -71,7 +71,12 @@ void main() {
       await provider.createCategory(name: 'Personal', iconKey: 'home');
 
       // Large screen (>= 1200): All + 3 categories + expand
-      await pumpAtWidth(tester, provider: provider, width: 1280, isCompact: false);
+      await pumpAtWidth(
+        tester,
+        provider: provider,
+        width: 1280,
+        isCompact: false,
+      );
       expect(find.text('All'), findsWidgets);
       expect(find.text('Work'), findsWidgets);
       expect(find.text('Health'), findsWidgets);
@@ -94,7 +99,12 @@ void main() {
       expect(find.byIcon(cat1.icon), findsNothing);
 
       // Medium screen (600-839): All + 2 categories + expand
-      await pumpAtWidth(tester, provider: provider, width: 700, isCompact: false);
+      await pumpAtWidth(
+        tester,
+        provider: provider,
+        width: 700,
+        isCompact: false,
+      );
       expect(find.text('All'), findsWidgets);
       expect(find.text('Work'), findsWidgets);
       expect(find.text('Health'), findsWidgets);
@@ -102,11 +112,16 @@ void main() {
       expect(find.text('Personal'), findsNothing);
       expect(find.byIcon(Symbols.expand_all_rounded), findsWidgets);
 
-      // Compact screen (< 600): All + 1 category + expand
-      await pumpAtWidth(tester, provider: provider, width: 420, isCompact: true);
+      // Compact screen (< 600): All + 2 categories + expand
+      await pumpAtWidth(
+        tester,
+        provider: provider,
+        width: 420,
+        isCompact: true,
+      );
       expect(find.text('All'), findsWidgets);
       expect(find.text('Work'), findsWidgets);
-      expect(find.text('Health'), findsNothing);
+      expect(find.text('Health'), findsWidgets);
       expect(find.text('Study'), findsNothing);
       expect(find.text('Personal'), findsNothing);
       expect(find.byIcon(Symbols.expand_all_rounded), findsWidgets);

@@ -382,19 +382,16 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                                             style: textTheme.labelMedium
                                                 ?.copyWith(
                                                   fontWeight: FontWeight.w700,
-                               
                                                 ),
                                           ),
-      
                                         ),
-                                       const M3EButtonGroupAction(
+                                        const M3EButtonGroupAction(
                                           icon: Icon(
                                             Symbols.edit_rounded,
-                               
+
                                             fill: 1.0,
-                                            weight:800,
+                                            weight: 800,
                                           ),
-                               
                                         ),
                                       ],
                                     ),
@@ -415,8 +412,8 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                             weight: 700,
                           ),
                           label: const Text('Add'),
-                        )
-                  ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -435,14 +432,9 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
     final isCategoryActive = provider.isCategoryFiltered;
     final sizeClass = ZetaWindowSizeClass.of(context);
 
-    final int visibleCategoryCount;
-    if (sizeClass.isCompact) {
-      visibleCategoryCount = 1;
-    } else if (sizeClass.isMedium) {
-      visibleCategoryCount = 2;
-    } else {
-      visibleCategoryCount = 3;
-    }
+    final visibleCategoryCount = sizeClass.isCompact || sizeClass.isMedium
+        ? 2
+        : 3;
 
     final visibleCategories = provider.categories
         .take(visibleCategoryCount)
@@ -635,12 +627,12 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
             M3EButtonGroupAction(
               icon: Icon(
                 widget.taskProvider.getSortIcon(widget.sortBy),
-                size: 18,
+                size: 20,
               ),
               label: Text(widget.taskProvider.getSortLabel(widget.sortBy)),
             ),
             M3EButtonGroupAction(
-              minWidth: 42,
+              // minWidth: 42,
               label: Semantics(
                 label: 'Sort options',
                 child: const Icon(

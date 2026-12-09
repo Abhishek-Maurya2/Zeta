@@ -132,14 +132,20 @@ class _TasksPageState extends State<TasksPage> {
             ZetaHaptics.selection();
             setState(() => _isCompletedExpanded = !_isCompletedExpanded);
           },
-          label: Text('Completed (${completed.length})'),
-          icon: Icon(
+          label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [const Text('Completed'),
+        const SizedBox(width: 6),
+           Icon(
             _isCompletedExpanded
                 ? Symbols.collapse_all_rounded
                 : Symbols.expand_all_rounded,
-            size: 18,
+            size: 22,
             weight: 900,
           ),
+          ],
+          ),
+
           shape: !_isCompletedExpanded ? M3EButtonShape.round
               : M3EButtonShape.square,
           decoration: M3EButtonDecoration.styleFrom(
@@ -394,7 +400,7 @@ class _TasksPageState extends State<TasksPage> {
           ),
           icon: const Icon(Icons.add_rounded),
           label: 'Add Task',
-          size: M3EExtendedFabSize.medium,
+          size: M3EExtendedFabSize.small,
           color: M3EFabColor.primary,
         ),
       ),
