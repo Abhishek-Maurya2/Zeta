@@ -67,10 +67,13 @@ void main() {
           .setMockMethodCallHandler(PomodoroNotificationService.channel, null);
     });
 
-    test('sync sends startOrUpdate payload with queue segments and auto-start flags',
+    test('sync sends startOrUpdate payload with sessionId, isCountUp, queue segments, and auto-start flags',
         () async {
       await PomodoroNotificationService.sync(
         isRunning: true,
+        isCountUp: true,
+        sessionId: 'sess-uuid-123',
+        sessionTitle: 'Deep Work',
         mode: PomodoroMode.focus,
         timeLeftSeconds: 1200,
         totalDurationSeconds: 1500,
@@ -101,6 +104,9 @@ void main() {
       expect(recordedCalls.first.method, 'startOrUpdate');
       final args = recordedCalls.first.arguments as Map<dynamic, dynamic>;
       expect(args['isRunning'], isTrue);
+      expect(args['isCountUp'], isTrue);
+      expect(args['sessionId'], 'sess-uuid-123');
+      expect(args['sessionTitle'], 'Deep Work');
       expect(args['mode'], 'focus');
       expect(args['timeLeftSeconds'], 1200);
       expect(args['totalDurationSeconds'], 1500);
@@ -111,6 +117,14 @@ void main() {
       expect(args['autoStartBreaks'], isTrue);
       expect(args['autoStartFocus'], isFalse);
       expect(args['soundNotification'], isTrue);
+    });
+
+    test('ackCompletedSessions invokes ackCompletedSessions with session IDs',
+        () async {
+      await PomodoroNotificationService.ackCompletedSessions(['s1', 's2']);
+      expect(recordedCalls, hasLength(1));
+      expect(recordedCalls.first.method, 'ackCompletedSessions');
+      expect(recordedCalls.first.arguments, ['s1', 's2']);
     });
 
     test('cancel invokes cancel method on channel', () async {

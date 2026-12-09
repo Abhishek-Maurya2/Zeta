@@ -41,9 +41,9 @@ class BackgroundSyncWorker(
             val accentChanged = WidgetPaletteStore.hasDeviceAccentChanged(applicationContext)
             val uiModeChanged = WidgetPaletteStore.hasSystemNightModeChanged(applicationContext)
             val hasPendingToggles = TasksWidgetStateStore.hasPendingToggles(applicationContext)
-            val hasPendingSessions = PomodoroNotificationService
-                .getCompletedSessionsList(applicationContext)
-                .isNotEmpty()
+            val hasPendingSessions = withContext(Dispatchers.IO) {
+                PomodoroStateStore.getCompletedSessionsList(applicationContext).isNotEmpty()
+            }
 
             if (uiModeChanged && !accentChanged && WidgetPaletteStore.hasCachedLightAndDarkPalettes(applicationContext)) {
                 withContext(Dispatchers.IO) {
@@ -106,17 +106,30 @@ class BackgroundSyncWorker(
                             }
                         }
                         "getPendingPomodoroSessions" -> {
-                            result.success(
-                                PomodoroNotificationService.getCompletedSessionsList(applicationContext),
-                            )
+                            workerIoScope.launch {
+                                val sessions = PomodoroStateStore.getCompletedSessionsList(applicationContext)
+                                withContext(Dispatchers.Main) {
+                                    result.success(sessions)
+                                }
+                            }
                         }
-                        "clearPendingPomodoroSessions" -> {
-                            val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
-                            PomodoroNotificationService.clearCompletedSessionsBefore(
-                                applicationContext,
-                                maxTimestampMs,
-                            )
-                            result.success(null)
+                        "ackPendingPomodoroSessions" -> {
+                            val sessionIds = (call.arguments as? List<*>)
+                                ?.mapNotNull { it?.toString()?.takeIf { id -> id.isNotEmpty() } }
+                                ?: emptyList()
+                            if (sessionIds.isEmpty()) {
+                                result.success(true)
+                            } else {
+                                workerIoScope.launch {
+                                    val ok = PomodoroStateStore.ackCompletedSessions(
+                                        applicationContext,
+                                        sessionIds,
+                                    )
+                                    withContext(Dispatchers.Main) {
+                                        result.success(ok)
+                                    }
+                                }
+                            }
                         }
                         "refreshTasksWidget" -> {
                             val tasksJson = call.arguments?.toString()
@@ -263,7 +276,7 @@ class BackgroundSyncWorker(
                 .build()
             WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
                 WORK_NAME_NETWORK_RETRY,
-                ExistingWorkPolicy.KEEP,
+                ExistingWorkPolicy.REPLACE,
                 request,
             )
         }

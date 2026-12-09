@@ -33,6 +33,12 @@ class AndroidPomodoroWidgetService with WidgetsBindingObserver {
 
     _context = context;
     _pomodoroProvider = context.read<PomodoroProvider>();
+    _pomodoroProvider!.onOpenPomodoroRequested = () {
+      final ctx = _context;
+      if (ctx != null && ctx.mounted) {
+        ctx.read<NavigationProvider>().setActivePage(PageId.pomodoro);
+      }
+    };
     ThemeProvider? themeProvider;
     try {
       themeProvider = context.read<ThemeProvider>();
@@ -71,6 +77,7 @@ class AndroidPomodoroWidgetService with WidgetsBindingObserver {
     if (!_initialized) return;
     _initialized = false;
     _pomodoroProvider?.removeListener(_onProviderChanged);
+    _pomodoroProvider?.onOpenPomodoroRequested = null;
     _themeProvider?.removeListener(_onThemeChanged);
     _pomodoroProvider = null;
     _themeProvider = null;

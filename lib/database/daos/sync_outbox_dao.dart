@@ -37,6 +37,8 @@ class SyncOutboxEntry {
 
 /// Durable, account-scoped outbox for remote mutations.
 class SyncOutboxDao {
+  static const int maxSyncAttempts = 5;
+
   final AppDatabase _db;
 
   SyncOutboxDao(this._db);
@@ -76,9 +78,10 @@ class SyncOutboxDao {
   }) async {
     final rows = await _db
         .customSelect(
-          'SELECT id,user_id,feature,entity_type,entity_id,operation,created_at_ms,attempts FROM sync_outbox WHERE user_id=?${feature == null ? '' : ' AND feature=?'} ORDER BY created_at_ms,id',
+          'SELECT id,user_id,feature,entity_type,entity_id,operation,created_at_ms,attempts FROM sync_outbox WHERE user_id=? AND attempts<?${feature == null ? '' : ' AND feature=?'} ORDER BY created_at_ms,id',
           variables: [
             Variable.withString(userId),
+            Variable.withInt(maxSyncAttempts),
             if (feature != null) Variable.withString(feature),
           ],
         )
@@ -94,9 +97,10 @@ class SyncOutboxDao {
   }) async {
     final rows = await _db
         .customSelect(
-          'SELECT 1 AS found FROM sync_outbox WHERE id=? LIMIT 1',
+          'SELECT 1 AS found FROM sync_outbox WHERE id=? AND attempts<? LIMIT 1',
           variables: [
             Variable.withString(_id(userId, feature, entityType, entityId)),
+            Variable.withInt(maxSyncAttempts),
           ],
         )
         .get();

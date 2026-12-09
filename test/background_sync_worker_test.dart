@@ -84,16 +84,18 @@ void main() {
     expect(pendingOutbox.any((e) => e.entityId == 'task-1'), isTrue);
   });
 
-  test('applyPendingPomodoroSessions persists sessions and queues outbox sync', () async {
-    await applyPendingPomodoroSessions(
+  test('applyPendingPomodoroSessions persists sessions with deterministic sessionId and queues outbox sync', () async {
+    final persistedIds = await applyPendingPomodoroSessions(
       sessionDao: sessionDao,
       rawSessions: const [
         {
+          'sessionId': 'sess-1',
           'mode': 'focus',
           'minutes': 25,
           'completedAt': 1700000010000,
         },
         {
+          'sessionId': 'sess-2',
           'mode': 'shortBreak',
           'minutes': 5,
           'completedAt': 1700000020000,
@@ -101,10 +103,14 @@ void main() {
       ],
     );
 
+    expect(persistedIds, ['sess-1', 'sess-2']);
+
     final sessions = await sessionDao.getAllSessions();
     expect(sessions, hasLength(2));
+    expect(sessions[0].id, 'sess-1');
     expect(sessions[0].mode, PomodoroMode.focus);
     expect(sessions[0].minutes, 25);
+    expect(sessions[1].id, 'sess-2');
     expect(sessions[1].mode, PomodoroMode.shortBreak);
     expect(sessions[1].minutes, 5);
 
@@ -113,6 +119,63 @@ void main() {
       feature: 'pomodoro',
     );
     expect(pendingOutbox, hasLength(2));
+  });
+
+  test('applyPendingPomodoroSessions skips persistence when AccountScope.userId is null', () async {
+    AccountScope.userId = null;
+    final persistedIds = await applyPendingPomodoroSessions(
+      sessionDao: sessionDao,
+      rawSessions: const [
+        {
+          'sessionId': 'sess-orphan',
+          'mode': 'focus',
+          'minutes': 25,
+          'completedAt': 1700000010000,
+        },
+      ],
+    );
+
+    expect(persistedIds, isEmpty);
+    final sessions = await sessionDao.getAllSessions();
+    expect(sessions, isEmpty);
+  });
+
+  test('SyncOutboxDao dead-letters entries after maxSyncAttempts failures', () async {
+    await outboxDao.enqueue(
+      userId: 'user-123',
+      feature: 'pomodoro',
+      entityType: 'session',
+      entityId: 'sess-dlq',
+      operation: 'upsert',
+    );
+
+    for (var i = 0; i < SyncOutboxDao.maxSyncAttempts; i++) {
+      final pending = await outboxDao.pendingForAccount(
+        'user-123',
+        feature: 'pomodoro',
+      );
+      expect(pending, hasLength(1));
+      await outboxDao.recordFailure(
+        pending.first.id,
+        pending.first.createdAtMs,
+        'network error',
+      );
+    }
+
+    final afterLimit = await outboxDao.pendingForAccount(
+      'user-123',
+      feature: 'pomodoro',
+    );
+    expect(afterLimit, isEmpty);
+    expect(
+      await outboxDao.hasPending(
+        userId: 'user-123',
+        feature: 'pomodoro',
+        entityType: 'session',
+        entityId: 'sess-dlq',
+      ),
+      isFalse,
+    );
   });
 
   test(

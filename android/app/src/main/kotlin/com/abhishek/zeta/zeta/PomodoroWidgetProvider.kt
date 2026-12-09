@@ -73,32 +73,37 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
             }
         } else if (action == PomodoroWidgetContract.BROADCAST_WIDGET_CLICK) {
             val widgetAction = intent.getStringExtra(PomodoroWidgetContract.EXTRA_ACTION) ?: return
+            if (widgetAction == PomodoroWidgetContract.ACTION_OPEN_POMODORO) return
+            val appContext = context.applicationContext
             val channel = MainActivity.activePomodoroWidgetChannel
-            if (widgetAction != PomodoroWidgetContract.ACTION_OPEN_POMODORO) {
-                if (MainActivity.isForeground && channel != null) {
-                    channel.invokeMethod(
-                        "onPomodoroWidgetAction",
-                        widgetAction,
-                        object : io.flutter.plugin.common.MethodChannel.Result {
-                            override fun success(result: Any?) = Unit
-                            override fun error(code: String, msg: String?, details: Any?) {
-                                PomodoroNotificationService.dispatchWidgetControl(context, widgetAction)
-                            }
-                            override fun notImplemented() {
-                                PomodoroNotificationService.dispatchWidgetControl(context, widgetAction)
-                            }
-                        },
-                    )
-                } else {
-                    PomodoroNotificationService.dispatchWidgetControl(context, widgetAction)
-                }
-                return
+            if (MainActivity.isForeground && channel != null) {
+                channel.invokeMethod(
+                    "onPomodoroWidgetAction",
+                    widgetAction,
+                    object : io.flutter.plugin.common.MethodChannel.Result {
+                        override fun success(result: Any?) = Unit
+                        override fun error(code: String, msg: String?, details: Any?) {
+                            dispatchAsync(appContext, widgetAction)
+                        }
+                        override fun notImplemented() {
+                            dispatchAsync(appContext, widgetAction)
+                        }
+                    },
+                )
+            } else {
+                dispatchAsync(appContext, widgetAction)
             }
-            val launchIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(PomodoroWidgetContract.EXTRA_ACTION, widgetAction)
+        }
+    }
+
+    private fun dispatchAsync(appContext: Context, widgetAction: String) {
+        val pendingResult = goAsync()
+        receiverScope.launch {
+            try {
+                PomodoroNotificationService.dispatchWidgetControl(appContext, widgetAction)
+            } finally {
+                pendingResult.finish()
             }
-            context.startActivity(launchIntent)
         }
     }
 
@@ -148,18 +153,29 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
             layoutId: Int,
             appWidgetId: Int,
         ): RemoteViews {
-            val prefs = context.getSharedPreferences(
-                PomodoroWidgetContract.PREFERENCES,
-                Context.MODE_PRIVATE,
-            )
+            val prefs = PomodoroStateStore.widgetPrefs(context)
 
-            val isRunning = prefs.getBoolean(PomodoroWidgetContract.KEY_IS_RUNNING, false)
-            val isCountUp = prefs.getBoolean(PomodoroWidgetContract.KEY_IS_COUNT_UP, false)
-            val timeLeftSeconds = prefs.getInt(PomodoroWidgetContract.KEY_TIME_LEFT_SECONDS, 25 * 60)
-            val elapsedSeconds = prefs.getInt(PomodoroWidgetContract.KEY_ELAPSED_SECONDS, 0)
-            val targetEndEpochMs = prefs.getLong(PomodoroWidgetContract.KEY_TARGET_END_EPOCH_MS, 0L)
-            val modeLabel = prefs.getString(PomodoroWidgetContract.KEY_MODE_LABEL, "Focus") ?: "Focus"
-            val sessionTitle = prefs.getString(PomodoroWidgetContract.KEY_SESSION_TITLE, "") ?: ""
+            var isRunning = false
+            var isCountUp = false
+            var timeLeftSeconds = 25 * 60
+            var elapsedSeconds = 0
+            var totalDurationSeconds = 25 * 60
+            var targetEndEpochMs = 0L
+            var modeLabel = "Focus"
+            var sessionTitle = ""
+            synchronized(PomodoroStateStore.lock) {
+                isRunning = prefs.getBoolean(PomodoroWidgetContract.KEY_IS_RUNNING, false)
+                isCountUp = prefs.getBoolean(PomodoroWidgetContract.KEY_IS_COUNT_UP, false)
+                totalDurationSeconds = prefs.getInt(PomodoroWidgetContract.KEY_TOTAL_DURATION_SECONDS, 25 * 60)
+                    .coerceAtLeast(1)
+                timeLeftSeconds = prefs.getInt(PomodoroWidgetContract.KEY_TIME_LEFT_SECONDS, totalDurationSeconds)
+                    .coerceIn(0, totalDurationSeconds)
+                elapsedSeconds = prefs.getInt(PomodoroWidgetContract.KEY_ELAPSED_SECONDS, 0)
+                    .coerceIn(0, totalDurationSeconds)
+                targetEndEpochMs = prefs.getLong(PomodoroWidgetContract.KEY_TARGET_END_EPOCH_MS, 0L)
+                modeLabel = prefs.getString(PomodoroWidgetContract.KEY_MODE_LABEL, "Focus") ?: "Focus"
+                sessionTitle = prefs.getString(PomodoroWidgetContract.KEY_SESSION_TITLE, "") ?: ""
+            }
 
             val palette = WidgetPaletteResolver.resolvePomodoroPalette(
                 prefs,
@@ -221,8 +237,10 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
                 } else {
                     timeLeftSeconds * 1000L
                 }
+                val currentElapsedMs = (totalDurationSeconds * 1000L - remainingMs)
+                    .coerceIn(0L, totalDurationSeconds * 1000L)
                 val base = if (isCountUp) {
-                    SystemClock.elapsedRealtime() - (elapsedSeconds * 1000L)
+                    SystemClock.elapsedRealtime() - currentElapsedMs
                 } else {
                     SystemClock.elapsedRealtime() + remainingMs
                 }
@@ -277,13 +295,14 @@ class PomodoroWidgetProvider : AppWidgetProvider() {
             requestCodeOffset: Int,
             action: String,
         ): PendingIntent {
-            val intent = Intent(context, PomodoroWidgetProvider::class.java).apply {
+            val intent = Intent(context, PomodoroActionActivity::class.java).apply {
                 this.action = PomodoroWidgetContract.BROADCAST_WIDGET_CLICK
                 data = Uri.parse("zeta://pomodoro-widget/$appWidgetId/$action")
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
                 putExtra(PomodoroWidgetContract.EXTRA_ACTION, action)
             }
             val requestCode = appWidgetId * 10 + requestCodeOffset
-            return PendingIntent.getBroadcast(
+            return PendingIntent.getActivity(
                 context,
                 requestCode,
                 intent,

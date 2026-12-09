@@ -44,10 +44,7 @@ class PomodoroSyncService {
   Future<PomodoroSessionLog?> Function(String sessionId)? getSessionForSync;
   Future<void> Function()? onNetworkReconnect;
 
-  final List<PomodoroSessionLog> _pendingQueue = [];
-
   void endAccountSession() {
-    _pendingQueue.clear();
     onRemoteSessionChange = null;
     onSessionSynced = null;
     getSessionForSync = null;
@@ -152,16 +149,6 @@ class PomodoroSyncService {
         await _outbox.recordFailure(entry.id, entry.createdAtMs, error);
       }
     }
-
-    if (_pendingQueue.isEmpty) return;
-    final toProcess = List<PomodoroSessionLog>.from(_pendingQueue);
-    _pendingQueue.clear();
-    for (final session in toProcess) {
-      final success = await pushSession(session);
-      if (!success && !_pendingQueue.any((s) => s.id == session.id)) {
-        _pendingQueue.add(session);
-      }
-    }
   }
 
   /// Pull pomodoro sessions from Supabase `public.pomodoro_sessions` table.
@@ -244,9 +231,6 @@ class PomodoroSyncService {
     if (!_supabaseService.isInitialized ||
         !_supabaseService.isAuthenticated ||
         !NetworkService().isOnline) {
-      if (!_pendingQueue.any((s) => s.id == session.id)) {
-        _pendingQueue.add(session);
-      }
       return false;
     }
 
@@ -266,7 +250,6 @@ class PomodoroSyncService {
           'PomodoroSyncService: Upserted session ${session.id} (${session.mode.label}, ${session.minutes}m)',
         );
         _lastSyncedAt = DateTime.now();
-        _pendingQueue.removeWhere((s) => s.id == session.id);
         await onSessionSynced?.call(session, _lastSyncedAt!);
         NetworkService().markOnline();
         return true;
@@ -278,9 +261,6 @@ class PomodoroSyncService {
         if (retryCount >= maxRetries) {
           _lastError = e.toString();
           NetworkService().markOffline();
-          if (!_pendingQueue.any((s) => s.id == session.id)) {
-            _pendingQueue.add(session);
-          }
           return false;
         }
         await Future.delayed(Duration(seconds: retryCount));

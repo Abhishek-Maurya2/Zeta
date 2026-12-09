@@ -63,6 +63,7 @@ class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
       (p) => p.isRunning,
     );
     final mode = context.select<PomodoroProvider, PomodoroMode>((p) => p.mode);
+    context.select<PomodoroProvider, bool>((p) => p.isCountUp);
     final pomodoroProvider = context.read<PomodoroProvider>();
     final navProvider = Provider.of<NavigationProvider?>(
       context,
@@ -201,7 +202,6 @@ class _TopBarPomodoroPillState extends State<TopBarPomodoroPill> {
           onPressed: () {
             ZetaHaptics.medium();
             pomodoroProvider.skipSession();
-            pomodoroProvider.startTimer();
           },
         ),
       ],

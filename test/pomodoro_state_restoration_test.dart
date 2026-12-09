@@ -87,6 +87,64 @@ void main() {
       expect(provider.timeLeft, equals(25 * 60));
       expect(provider.totalDuration, equals(25 * 60));
       expect(provider.elapsedSeconds, equals(0));
+      expect(provider.hasActiveSession, isFalse);
+
+      provider.dispose();
+    });
+
+    test('Restores hasActiveSession=true and sessionId for paused active sessions',
+        () async {
+      final prefs = PreferencesService.instance.prefs;
+      final savedState = {
+        'activeQueueIndex': 0,
+        'timeLeft': 18 * 60,
+        'totalDuration': 25 * 60,
+        'mode': 'focus',
+        'isRunning': false,
+        'hasActiveSession': true,
+        'sessionId': 'restored-session-uuid',
+        'savedAt': DateTime.now().millisecondsSinceEpoch,
+      };
+      await prefs.setString(
+        PreferencesService.keyPomodoroState,
+        jsonEncode(savedState),
+      );
+
+      final provider = PomodoroProvider();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      expect(provider.isRunning, isFalse);
+      expect(provider.hasActiveSession, isTrue);
+      expect(provider.currentSessionId, equals('restored-session-uuid'));
+      expect(provider.timeLeft, equals(18 * 60));
+
+      provider.resetTimer();
+      expect(provider.hasActiveSession, isFalse);
+      expect(provider.currentSessionId, isNull);
+
+      provider.dispose();
+    });
+
+    test('Generates deterministic sessionId on startTimer and formats count-up time',
+        () async {
+      final provider = PomodoroProvider();
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      expect(provider.currentSessionId, isNull);
+      provider.startTimer();
+      final firstId = provider.currentSessionId;
+      expect(firstId, isNotNull);
+      expect(firstId, isNotEmpty);
+
+      provider.pauseTimer();
+      expect(provider.currentSessionId, equals(firstId));
+
+      provider.updateSettings(provider.settings.copyWith(countUp: true));
+      expect(provider.isCountUp, isTrue);
+      expect(provider.formattedTime, equals('00:00'));
+
+      provider.resetTimer();
+      expect(provider.currentSessionId, isNull);
 
       provider.dispose();
     });

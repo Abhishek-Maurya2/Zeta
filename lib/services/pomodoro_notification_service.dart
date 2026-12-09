@@ -93,6 +93,9 @@ class PomodoroNotificationService {
     required bool autoStartBreaks,
     required bool autoStartFocus,
     required bool soundNotification,
+    String? sessionId,
+    bool isCountUp = false,
+    String? sessionTitle,
   }) async {
     if (!_isAndroid) return;
     try {
@@ -105,6 +108,9 @@ class PomodoroNotificationService {
 
       await channel.invokeMethod<void>('startOrUpdate', <String, dynamic>{
         'isRunning': isRunning,
+        'isCountUp': isCountUp,
+        'sessionId': sessionId ?? '',
+        'sessionTitle': sessionTitle ?? mode.label,
         'mode': mode.toJsonString(),
         'modeLabel': mode.label,
         'timeLeftSeconds': timeLeftSeconds,
@@ -123,6 +129,24 @@ class PomodoroNotificationService {
       // Ignore in tests or older native builds.
     } on PlatformException {
       // Ignore platform errors.
+    }
+  }
+
+  /// Acknowledges persisted completed [sessionIds] so native storage clears
+  /// only those sessions.
+  static Future<bool> ackCompletedSessions(List<String> sessionIds) async {
+    if (!_isAndroid || sessionIds.isEmpty) return true;
+    try {
+      final ok = await channel.invokeMethod<bool>(
+        'ackCompletedSessions',
+        sessionIds,
+      );
+      return ok ?? false;
+    } on MissingPluginException {
+      // Ignore in tests or older native builds.
+      return true;
+    } on PlatformException {
+      return false;
     }
   }
 

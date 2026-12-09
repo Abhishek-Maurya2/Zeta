@@ -186,7 +186,7 @@ void main() {
     expect(provider.hasActiveSession, isFalse);
     expect(provider.timeLeft, equals(provider.totalDuration));
 
-    // 3. Restart, hover and tap Skip (auto-starts next session)
+    // 3. Restart, hover and tap Skip (pauses on next session, unified with notification Skip)
     final initialIndex = provider.activeQueueIndex;
     provider.startTimer();
     await tester.pump();
@@ -197,9 +197,34 @@ void main() {
     await tester.tap(find.byKey(const Key('pomodoro_pill_skip_btn')));
     await tester.pump();
     expect(provider.activeQueueIndex, equals(initialIndex + 1));
-    expect(provider.isRunning, isTrue);
+    expect(provider.isRunning, isFalse);
+    expect(provider.hasActiveSession, isTrue);
 
+    provider.resetTimer();
+    provider.dispose();
+  });
+
+  testWidgets('TopBarPomodoroPill reflects isCountUp setting when updated', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    final provider = PomodoroProvider();
+    await tester.pump(const Duration(milliseconds: 50));
+    provider.startTimer();
     provider.pauseTimer();
+
+    await tester.pumpWidget(buildTestWidget(provider));
+    await tester.pump();
+    expect(find.text('25:00'), findsOneWidget);
+
+    provider.updateSettings(provider.settings.copyWith(countUp: true));
+    await tester.pump();
+    expect(find.text('00:00'), findsOneWidget);
+
+    provider.resetTimer();
     provider.dispose();
   });
 }

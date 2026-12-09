@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import '../models/pomodoro.dart';
 import '../services/pomodoro_alert_service.dart';
@@ -14,6 +15,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   static const String _settingsKey = PreferencesService.keyPomodoroSettings;
   static const String _stateKey = PreferencesService.keyPomodoroState;
   static const int _maxLogEntries = 1000;
+  static const Uuid _uuid = Uuid();
 
   final PomodoroRepository _repository;
 
@@ -24,8 +26,12 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   int _totalDuration = 25 * 60; // in seconds
   bool _isRunning = false;
   bool _hasActiveSession = false;
+  String? _currentSessionId;
   List<PomodoroSessionLog> _sessionLog = [];
   DateTime? _targetEndTime;
+  VoidCallback? _onOpenPomodoroRequested;
+  bool _pendingOpenPomodoro = false;
+  Future<void>? _resumeFuture;
 
   /// High-frequency ticker notifier for countdown display widgets.
   /// Updates once per second without triggering app-wide notifyListeners() rebuilds.
@@ -63,16 +69,38 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   int get totalDuration => _totalDuration;
   bool get isRunning => _isRunning;
   bool get hasActiveSession => _hasActiveSession || _isRunning;
+  String? get currentSessionId => _currentSessionId;
   List<PomodoroSessionLog> get sessionLog => _sessionLog;
   bool get isSyncing => _isCloudSyncing || _repository.isSyncing;
+
+  set onOpenPomodoroRequested(VoidCallback? callback) {
+    _onOpenPomodoroRequested = callback;
+    if (callback != null && _pendingOpenPomodoro) {
+      _pendingOpenPomodoro = false;
+      callback();
+    }
+  }
+
+  void _handleOpenPomodoroRequest() {
+    final cb = _onOpenPomodoroRequested;
+    if (cb != null) {
+      cb();
+    } else {
+      _pendingOpenPomodoro = true;
+    }
+  }
 
   /// Reloads session logs from Drift SQLite so sessions persisted by the
   /// background worker while the app was paused are reflected in memory.
   Future<void> reloadSessionsFromLocalDatabase() async {
+    final activeResume = _resumeFuture;
+    if (activeResume != null) {
+      await activeResume;
+    }
     final sessions = await _repository.getRecentSessions(limit: 1000);
     _sessionLog = sessions.where((s) => !s.id.startsWith('sample-')).toList()
       ..sort((a, b) => a.completedAt.compareTo(b.completedAt));
-    notifyListeners();
+    if (!_isDisposed) notifyListeners();
   }
   DateTime? get lastSyncedAt => _repository.lastSyncedAt;
   String? get syncError => _repository.syncError;
@@ -112,15 +140,17 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _init() async {
     _queue = generateQueue(_settings);
     _syncWithCurrentQueueItem();
-    await _loadFromStorage();
-    if (_isDisposed) return;
     final isTest =
         WidgetsBinding.instance.runtimeType.toString().contains('Test');
     if (!isTest) {
       PomodoroNotificationService.init(
+        onOpenPomodoro: _handleOpenPomodoroRequest,
         onNativeStateChanged: _applyNativeStateSync,
       );
-      unawaited(_reconcilePendingNativeSync());
+    }
+    await _loadFromStorage(reconcileNativeSync: !isTest);
+    if (_isDisposed) return;
+    if (!isTest) {
       _subscribeToRealtime();
       _startupSyncTimer = Timer(const Duration(seconds: 6), () {
         if (!_isDisposed) unawaited(syncWithCloud());
@@ -183,10 +213,13 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadFromStorage() =>
-      traceAsync('pomodoro.load_local', _loadFromStorageImpl);
+  Future<void> _loadFromStorage({bool reconcileNativeSync = false}) =>
+      traceAsync(
+        'pomodoro.load_local',
+        () => _loadFromStorageImpl(reconcileNativeSync: reconcileNativeSync),
+      );
 
-  Future<void> _loadFromStorageImpl() async {
+  Future<void> _loadFromStorageImpl({bool reconcileNativeSync = false}) async {
     try {
       final prefs = PreferencesService.instance;
 
@@ -206,12 +239,18 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
       _queue = generateQueue(_settings);
 
       // Restore active timer state (session index, remaining/elapsed time)
+      var pendingExpiredCompletion = false;
       final stateRaw = prefs.getString(_stateKey);
       if (stateRaw != null) {
         final stateMap = jsonDecode(stateRaw) as Map<String, dynamic>;
         final savedIndex = stateMap['activeQueueIndex'] as int? ?? 0;
         final savedTimeLeft = stateMap['timeLeft'] as int?;
         final savedTotalDuration = stateMap['totalDuration'] as int?;
+        final savedSessionId = stateMap['sessionId'] as String?;
+        _currentSessionId =
+            (savedSessionId != null && savedSessionId.isNotEmpty)
+                ? savedSessionId
+                : null;
 
         if (savedIndex >= 0 && savedIndex < _queue.length) {
           _activeQueueIndex = savedIndex;
@@ -235,22 +274,25 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
 
         final wasRunning = stateMap['isRunning'] as bool? ?? false;
         final targetEndTimeMs = stateMap['targetEndTime'] as int?;
+        final savedHasActive = stateMap['hasActiveSession'] as bool?;
 
         // Exact wall-clock resume calculation
         if (targetEndTimeMs != null && wasRunning) {
           final target = DateTime.fromMillisecondsSinceEpoch(targetEndTimeMs);
           final now = DateTime.now();
-          final remaining = target.difference(now).inSeconds;
+          final remaining = _remainingSecondsTo(target, now);
 
           if (remaining <= 0) {
             _timeLeft = 0;
             _isRunning = false;
+            _hasActiveSession = false;
             _targetEndTime = null;
             tickNotifier.value = 0;
-            _onSessionComplete();
+            pendingExpiredCompletion = true;
           } else {
             _timeLeft = remaining;
             _isRunning = true;
+            _hasActiveSession = true;
             _targetEndTime = target;
             tickNotifier.value = remaining;
             _timer?.cancel();
@@ -259,10 +301,26 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
         } else {
           _isRunning = false;
           _targetEndTime = null;
+          _hasActiveSession =
+              savedHasActive ??
+              (wasRunning ||
+                  _timeLeft < _totalDuration ||
+                  _activeQueueIndex > 0);
         }
       } else {
         _activeQueueIndex = 0;
+        _hasActiveSession = false;
+        _currentSessionId = null;
         _syncWithCurrentQueueItem();
+      }
+
+      if (reconcileNativeSync) {
+        final reconciledState = await _reconcilePendingNativeSync();
+        if (!reconciledState && pendingExpiredCompletion) {
+          _onSessionComplete();
+        }
+      } else if (pendingExpiredCompletion) {
+        _onSessionComplete();
       }
 
       tickNotifier.value = _timeLeft;
@@ -279,12 +337,26 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     } catch (_) {}
   }
 
+  int _remainingSecondsTo(DateTime target, DateTime now) {
+    final diffMs = target.difference(now).inMilliseconds;
+    if (diffMs <= 0) return 0;
+    return ((diffMs + 999) ~/ 1000).clamp(0, _totalDuration);
+  }
+
+  String _ensureSessionId() {
+    final existing = _currentSessionId;
+    if (existing != null && existing.isNotEmpty) return existing;
+    final created = _uuid.v4();
+    _currentSessionId = created;
+    return created;
+  }
+
   Future<void> _saveActiveState() async {
     try {
       final prefs = PreferencesService.instance;
       final now = DateTime.now();
       final currentRemaining = (_isRunning && _targetEndTime != null)
-          ? _targetEndTime!.difference(now).inSeconds.clamp(0, _totalDuration)
+          ? _remainingSecondsTo(_targetEndTime!, now)
           : _timeLeft;
       final stateData = <String, dynamic>{
         'activeQueueIndex': _activeQueueIndex,
@@ -292,7 +364,10 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
         'totalDuration': _totalDuration,
         'mode': mode.toJsonString(),
         'isRunning': _isRunning,
+        'hasActiveSession': hasActiveSession,
         'savedAt': now.millisecondsSinceEpoch,
+        if (_currentSessionId != null && _currentSessionId!.isNotEmpty)
+          'sessionId': _currentSessionId,
         if (_targetEndTime != null)
           'targetEndTime': _targetEndTime!.millisecondsSinceEpoch,
       };
@@ -328,6 +403,9 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(
       PomodoroNotificationService.sync(
         isRunning: _isRunning,
+        isCountUp: _settings.countUp,
+        sessionId: _ensureSessionId(),
+        sessionTitle: currentSession?.label ?? mode.label,
         mode: mode,
         timeLeftSeconds: _timeLeft,
         totalDurationSeconds: _totalDuration,
@@ -343,17 +421,25 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _reconcilePendingNativeSync() async {
+  Future<bool> _reconcilePendingNativeSync() async {
     final pending = await PomodoroNotificationService.consumePendingSync();
     if (pending != null && !_isDisposed) {
-      _applyNativeStateSync(pending);
+      await _applyNativeStateSyncAsync(pending);
+      return pending['hasPendingState'] as bool? ?? true;
     }
+    return false;
   }
 
   void _applyNativeStateSync(Map<String, dynamic> syncData) {
+    unawaited(_applyNativeStateSyncAsync(syncData));
+  }
+
+  Future<void> _applyNativeStateSyncAsync(Map<String, dynamic> syncData) async {
     if (_isDisposed) return;
 
     final completed = syncData['completedSessions'];
+    final entriesToSave = <PomodoroSessionLog>[];
+    final ackIds = <String>[];
     if (completed is List) {
       for (final item in completed) {
         if (item is Map) {
@@ -364,19 +450,29 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
           final completedAt =
               (item['completedAt'] as num?)?.toInt() ??
               DateTime.now().millisecondsSinceEpoch;
+          final rawSessionId = item['sessionId']?.toString().trim() ?? '';
+          final sessionId = rawSessionId.isNotEmpty
+              ? rawSessionId
+              : '$completedAt-${completedMode.toJsonString()}';
           final logEntry = PomodoroSessionLog(
-            id: '$completedAt-${completedMode.toJsonString()}',
+            id: sessionId,
             mode: completedMode,
-            minutes: minutes,
+            minutes: minutes > 0 ? minutes : 1,
             completedAt: completedAt,
           );
-          _sessionLog.add(logEntry);
-          if (_sessionLog.length > _maxLogEntries) {
-            _sessionLog = _sessionLog.sublist(
-              _sessionLog.length - _maxLogEntries,
-            );
+          if (!_sessionLog.any((s) => s.id == logEntry.id)) {
+            _sessionLog.add(logEntry);
+            _sessionLog.sort((a, b) => a.completedAt.compareTo(b.completedAt));
+            if (_sessionLog.length > _maxLogEntries) {
+              _sessionLog = _sessionLog.sublist(
+                _sessionLog.length - _maxLogEntries,
+              );
+            }
           }
-          unawaited(_repository.saveSession(logEntry));
+          entriesToSave.add(logEntry);
+          if (rawSessionId.isNotEmpty) {
+            ackIds.add(rawSessionId);
+          }
         }
       }
     }
@@ -384,6 +480,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     final hasPendingState = syncData['hasPendingState'] as bool? ?? true;
     if (!hasPendingState) {
       notifyListeners();
+      await _persistAndAckNativeSessions(entriesToSave, ackIds);
       return;
     }
 
@@ -392,10 +489,13 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
       _timer?.cancel();
       _timer = null;
       _isRunning = false;
+      _hasActiveSession = false;
+      _currentSessionId = null;
       _targetEndTime = null;
       _syncWithCurrentQueueItem();
-      _saveActiveState();
+      unawaited(_saveActiveState());
       notifyListeners();
+      await _persistAndAckNativeSessions(entriesToSave, ackIds);
       return;
     }
 
@@ -409,6 +509,11 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
       _totalDuration = totalDuration;
     }
 
+    final nativeSessionId = syncData['sessionId']?.toString().trim();
+    if (nativeSessionId != null && nativeSessionId.isNotEmpty) {
+      _currentSessionId = nativeSessionId;
+    }
+
     final isRunning = syncData['isRunning'] as bool? ?? false;
     final targetEndMs = (syncData['targetEndEpochMs'] as num?)?.toInt() ?? 0;
     final reportedTimeLeft =
@@ -416,11 +521,11 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     _timer?.cancel();
     _timer = null;
+    _hasActiveSession = true;
 
     if (isRunning && targetEndMs > 0) {
       _targetEndTime = DateTime.fromMillisecondsSinceEpoch(targetEndMs);
-      final remaining = _targetEndTime!.difference(DateTime.now()).inSeconds;
-      _timeLeft = remaining.clamp(0, _totalDuration);
+      _timeLeft = _remainingSecondsTo(_targetEndTime!, DateTime.now());
       tickNotifier.value = _timeLeft;
       _isRunning = true;
       _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
@@ -431,13 +536,30 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
       tickNotifier.value = _timeLeft;
     }
 
-    _saveActiveState();
+    unawaited(_saveActiveState());
     notifyListeners();
+    await _persistAndAckNativeSessions(entriesToSave, ackIds);
+  }
+
+  Future<void> _persistAndAckNativeSessions(
+    List<PomodoroSessionLog> entries,
+    List<String> ackIds,
+  ) async {
+    if (entries.isEmpty) return;
+    try {
+      await _repository.saveSessionsBatch(entries);
+      if (ackIds.isNotEmpty) {
+        await PomodoroNotificationService.ackCompletedSessions(ackIds);
+      }
+    } catch (e) {
+      debugPrint('PomodoroProvider: Failed to persist/ack native sessions: $e');
+    }
   }
 
   // ─── Timer Controls ────────────────────────────────────────────────────────
   void startTimer() {
     if (_isRunning) return;
+    _ensureSessionId();
     _isRunning = true;
     _hasActiveSession = true;
     _targetEndTime = DateTime.now().add(Duration(seconds: _timeLeft));
@@ -454,8 +576,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   void pauseTimer() {
     if (!_isRunning) return;
     if (_targetEndTime != null) {
-      final remaining = _targetEndTime!.difference(DateTime.now()).inSeconds;
-      _timeLeft = remaining.clamp(0, _totalDuration);
+      _timeLeft = _remainingSecondsTo(_targetEndTime!, DateTime.now());
       tickNotifier.value = _timeLeft;
     }
     _isRunning = false;
@@ -479,6 +600,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     _recordPartialSessionIfEligible();
     pauseTimer();
     _hasActiveSession = false;
+    _currentSessionId = null;
     _syncWithCurrentQueueItem();
     _saveActiveState();
     unawaited(PomodoroNotificationService.cancel());
@@ -488,8 +610,8 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   void skipSession() {
     _recordPartialSessionIfEligible();
     pauseTimer();
+    _currentSessionId = null;
     _advanceQueue(userInitiated: true);
-    _syncNotification();
   }
 
   void jumpToSession(int index) {
@@ -498,6 +620,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
     _recordPartialSessionIfEligible();
     pauseTimer();
+    _currentSessionId = null;
     _activeQueueIndex = index;
     _syncWithCurrentQueueItem();
     _saveActiveState();
@@ -508,7 +631,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
   void _tick() {
     if (!_isRunning || _targetEndTime == null) return;
     final now = DateTime.now();
-    final remaining = _targetEndTime!.difference(now).inSeconds;
+    final remaining = _remainingSecondsTo(_targetEndTime!, now);
     if (remaining <= 0) {
       _timeLeft = 0;
       tickNotifier.value = 0;
@@ -544,12 +667,25 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _onAppResumed() async {
+  Future<void> _onAppResumed() {
+    final existing = _resumeFuture;
+    if (existing != null) return existing;
+    final future = _onAppResumedImpl();
+    _resumeFuture = future;
+    future.whenComplete(() {
+      if (identical(_resumeFuture, future)) {
+        _resumeFuture = null;
+      }
+    });
+    return future;
+  }
+
+  Future<void> _onAppResumedImpl() async {
     await _reconcilePendingNativeSync();
     if (_isDisposed) return;
     if (_isRunning && _targetEndTime != null) {
       final now = DateTime.now();
-      final remaining = _targetEndTime!.difference(now).inSeconds;
+      final remaining = _remainingSecondsTo(_targetEndTime!, now);
       if (remaining <= 0) {
         _timeLeft = 0;
         tickNotifier.value = 0;
@@ -576,16 +712,20 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
 
     // Log the completed session
     final currentItem = currentSession;
+    final completedSessionId = _currentSessionId ?? _uuid.v4();
+    _currentSessionId = null;
     if (currentItem != null) {
       final logEntry = PomodoroSessionLog(
-        id: '${DateTime.now().millisecondsSinceEpoch}-${currentItem.id}',
+        id: completedSessionId,
         mode: currentItem.mode,
         minutes: currentItem.durationMinutes,
         completedAt: DateTime.now().millisecondsSinceEpoch,
       );
-      _sessionLog.add(logEntry);
-      if (_sessionLog.length > _maxLogEntries) {
-        _sessionLog = _sessionLog.sublist(_sessionLog.length - _maxLogEntries);
+      if (!_sessionLog.any((s) => s.id == logEntry.id)) {
+        _sessionLog.add(logEntry);
+        if (_sessionLog.length > _maxLogEntries) {
+          _sessionLog = _sessionLog.sublist(_sessionLog.length - _maxLogEntries);
+        }
       }
       unawaited(_repository.saveSession(logEntry));
     }
@@ -632,7 +772,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     if (elapsedMinutes < 1) return;
 
     final logEntry = PomodoroSessionLog(
-      id: '${DateTime.now().millisecondsSinceEpoch}-partial',
+      id: _uuid.v4(),
       mode: mode,
       minutes: elapsedMinutes,
       completedAt: DateTime.now().millisecondsSinceEpoch,
@@ -651,6 +791,7 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
     final oldFocus = _settings.focusDuration;
     final oldShort = _settings.shortBreakDuration;
     final oldLong = _settings.longBreakDuration;
+    final oldCountUp = _settings.countUp;
 
     _settings = newSettings;
     _saveSettings();
@@ -669,6 +810,9 @@ class PomodoroProvider extends ChangeNotifier with WidgetsBindingObserver {
         _syncWithCurrentQueueItem();
       }
       _saveActiveState();
+    }
+    if (oldCountUp != newSettings.countUp && hasActiveSession) {
+      _syncNotification();
     }
     notifyListeners();
   }
