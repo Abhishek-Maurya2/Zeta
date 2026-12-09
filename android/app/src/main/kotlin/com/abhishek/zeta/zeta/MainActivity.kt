@@ -474,6 +474,15 @@ class MainActivity : FlutterFragmentActivity() {
                     BackgroundSyncWorker.clearPendingTaskToggles(this, maxTimestampMs)
                     result.success(null)
                 }
+                "getPendingSubtaskToggles" -> {
+                    val prefs = getSharedPreferences(TasksWidgetContract.PREFERENCES, MODE_PRIVATE)
+                    result.success(prefs.getString(TasksWidgetContract.KEY_PENDING_SUBTASK_TOGGLES, "[]") ?: "[]")
+                }
+                "clearPendingSubtaskToggles" -> {
+                    val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
+                    BackgroundSyncWorker.clearPendingSubtaskToggles(this, maxTimestampMs)
+                    result.success(null)
+                }
                 "consumePendingTaskToggles" -> {
                     val prefs = getSharedPreferences(TasksWidgetContract.PREFERENCES, MODE_PRIVATE)
                     val raw = prefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]"

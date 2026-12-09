@@ -172,6 +172,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     }
 
     await _drainPendingWidgetToggles();
+    await _drainPendingSubtaskToggles();
     unawaited(_publishWidgetState());
     try {
       final action = await _channel.invokeMapMethod<String, dynamic>(
@@ -238,6 +239,68 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
     return drainedIds;
   }
 
+  Future<Set<String>> _drainPendingSubtaskToggles() async {
+    final taskProvider = _taskProvider;
+    if (taskProvider == null) return const {};
+    await taskProvider.loadFuture;
+
+    String rawToggles;
+    try {
+      rawToggles =
+          await _channel.invokeMethod<String>('getPendingSubtaskToggles') ??
+          '[]';
+    } on MissingPluginException {
+      return const {};
+    } on PlatformException {
+      return const {};
+    }
+
+    final toggles = decodePendingSubtaskToggles(rawToggles);
+    if (toggles.isEmpty) return const {};
+
+    final drainedKeys = <String>{};
+    var maxTimestampMs = 0;
+    for (final toggle in toggles) {
+      if (toggle.updatedAtMs > maxTimestampMs) {
+        maxTimestampMs = toggle.updatedAtMs;
+      }
+      drainedKeys.add('${toggle.taskId}::${toggle.subtaskId}');
+      Task? currentTask;
+      for (final candidate in taskProvider.allTasks) {
+        if (candidate.id == toggle.taskId) {
+          currentTask = candidate;
+          break;
+        }
+      }
+      if (currentTask == null) continue;
+      Subtask? currentSubtask;
+      for (final candidate in currentTask.subtasks) {
+        if (candidate.id == toggle.subtaskId) {
+          currentSubtask = candidate;
+          break;
+        }
+      }
+      if (currentSubtask != null &&
+          currentSubtask.completed != toggle.completed) {
+        taskProvider.toggleSubtask(toggle.taskId, toggle.subtaskId);
+      }
+    }
+
+    if (maxTimestampMs > 0) {
+      try {
+        await _channel.invokeMethod<void>(
+          'clearPendingSubtaskToggles',
+          maxTimestampMs,
+        );
+      } on MissingPluginException {
+        // Ignore in tests or older native builds.
+      } on PlatformException {
+        // Ignore platform errors.
+      }
+    }
+    return drainedKeys;
+  }
+
   Future<void> _handleNativeCall(MethodCall call) async {
     if (call.method == 'onWidgetAction' && call.arguments is Map) {
       await _handleWidgetAction(
@@ -270,6 +333,7 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
       unawaited(() async {
         await _taskProvider?.reloadFromLocalDatabase();
         await _drainPendingWidgetToggles();
+        await _drainPendingSubtaskToggles();
         await _publishWidgetState();
       }());
     }
@@ -300,6 +364,19 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
       final drainedIds = await _drainPendingWidgetToggles();
       if (!drainedIds.contains(taskId)) {
         taskProvider.toggleTask(taskId);
+      }
+      _debounceTimer?.cancel();
+      _debounceTimer = Timer(const Duration(milliseconds: 450), () {
+        unawaited(_publishWidgetState());
+      });
+      return;
+    }
+    if (actionName == 'toggleSubtask' && taskId != null && taskId.isNotEmpty) {
+      final subtaskId = action['subtaskId']?.toString();
+      if (subtaskId == null || subtaskId.isEmpty) return;
+      final drainedKeys = await _drainPendingSubtaskToggles();
+      if (!drainedKeys.contains('$taskId::$subtaskId')) {
+        taskProvider.toggleSubtask(taskId, subtaskId);
       }
       _debounceTimer?.cancel();
       _debounceTimer = Timer(const Duration(milliseconds: 450), () {
@@ -560,6 +637,15 @@ class AndroidTasksWidgetService with WidgetsBindingObserver {
         'due': _formatDue(task),
         'isDue': _isDueNowOrOverdue(task),
         'subtasks': subtasksLabel,
+        'subtaskItems': task.subtasks
+            .map(
+              (s) => {
+                'id': s.id,
+                'title': s.title,
+                'completed': s.completed,
+              },
+            )
+            .toList(),
         'completed': task.completed,
       };
     }).toList();

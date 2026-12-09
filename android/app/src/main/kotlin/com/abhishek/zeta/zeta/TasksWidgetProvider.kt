@@ -27,6 +27,13 @@ class TasksWidgetProvider : AppWidgetProvider() {
         BackgroundSyncWorker.cancelWallpaperCheckIfNoWidgets(context)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        for (appWidgetId in appWidgetIds) {
+            setExpandedTaskId(context, appWidgetId, null)
+        }
+    }
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -56,9 +63,26 @@ class TasksWidgetProvider : AppWidgetProvider() {
             }
             ACTION_WIDGET_CLICK -> {
                 val widgetAction = intent.getStringExtra(TasksWidgetContract.EXTRA_ACTION) ?: return
-                val taskId = intent.getStringExtra(TasksWidgetContract.EXTRA_TASK_ID) ?: return
+                val appWidgetId = intent.getIntExtra(
+                    AppWidgetManager.EXTRA_APPWIDGET_ID,
+                    AppWidgetManager.INVALID_APPWIDGET_ID,
+                )
                 when (widgetAction) {
+                    TasksWidgetContract.ACTION_OPEN_SUBTASKS -> {
+                        val taskId = intent.getStringExtra(TasksWidgetContract.EXTRA_TASK_ID) ?: return
+                        if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                            setExpandedTaskId(context, appWidgetId, taskId)
+                            refresh(context, AppWidgetManager.getInstance(context), intArrayOf(appWidgetId))
+                        }
+                    }
+                    TasksWidgetContract.ACTION_CLOSE_SUBTASKS -> {
+                        if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                            setExpandedTaskId(context, appWidgetId, null)
+                            refresh(context, AppWidgetManager.getInstance(context), intArrayOf(appWidgetId))
+                        }
+                    }
                     TasksWidgetContract.ACTION_TOGGLE -> {
+                        val taskId = intent.getStringExtra(TasksWidgetContract.EXTRA_TASK_ID) ?: return
                         toggleTaskLocally(context, taskId)
                         refreshAll(context)
                         val channel = MainActivity.activeWidgetChannel
@@ -80,7 +104,36 @@ class TasksWidgetProvider : AppWidgetProvider() {
                             BackgroundSyncWorker.enqueue(context)
                         }
                     }
+                    TasksWidgetContract.ACTION_TOGGLE_SUBTASK -> {
+                        val taskId = intent.getStringExtra(TasksWidgetContract.EXTRA_TASK_ID) ?: return
+                        val subtaskId = intent.getStringExtra(TasksWidgetContract.EXTRA_SUBTASK_ID) ?: return
+                        toggleSubtaskLocally(context, taskId, subtaskId)
+                        refreshAll(context)
+                        val channel = MainActivity.activeWidgetChannel
+                        if (MainActivity.isForeground && channel != null) {
+                            channel.invokeMethod(
+                                "onWidgetAction",
+                                mapOf(
+                                    "action" to TasksWidgetContract.ACTION_TOGGLE_SUBTASK,
+                                    "taskId" to taskId,
+                                    "subtaskId" to subtaskId,
+                                ),
+                                object : io.flutter.plugin.common.MethodChannel.Result {
+                                    override fun success(result: Any?) = Unit
+                                    override fun error(code: String, msg: String?, details: Any?) {
+                                        BackgroundSyncWorker.enqueue(context)
+                                    }
+                                    override fun notImplemented() {
+                                        BackgroundSyncWorker.enqueue(context)
+                                    }
+                                },
+                            )
+                        } else {
+                            BackgroundSyncWorker.enqueue(context)
+                        }
+                    }
                     TasksWidgetContract.ACTION_EDIT -> {
+                        val taskId = intent.getStringExtra(TasksWidgetContract.EXTRA_TASK_ID) ?: return
                         // Launch the app with the edit action
                         val launchIntent = widgetActionIntent(context, TasksWidgetContract.ACTION_EDIT)
                             .putExtra(TasksWidgetContract.EXTRA_TASK_ID, taskId)
@@ -111,9 +164,10 @@ class TasksWidgetProvider : AppWidgetProvider() {
             manager: AppWidgetManager,
             appWidgetIds: IntArray,
         ) {
+            val allTasks = taskRows(context)
+            val palette = widgetPalette(context)
             for (appWidgetId in appWidgetIds) {
                 val views = RemoteViews(context.packageName, R.layout.tasks_widget)
-                val palette = widgetPalette(context)
 
                 tintBackground(views, R.id.widget_root, palette.bgColor)
                 views.setTextColor(R.id.widget_empty, palette.onSurfaceVariant)
@@ -124,11 +178,63 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 val addIntent = widgetActionIntent(context, TasksWidgetContract.ACTION_CREATE)
                 val addPendingIntent = PendingIntent.getActivity(
                     context,
-                    appWidgetId * 3,
+                    appWidgetId * 4,
                     addIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
                 views.setOnClickPendingIntent(R.id.widget_add, addPendingIntent)
+
+                val currentExpandedId = expandedTaskId(context, appWidgetId)
+                val expandedTask = if (currentExpandedId != null) {
+                    allTasks.firstOrNull { it.id == currentExpandedId && it.subtaskItems.isNotEmpty() }
+                } else {
+                    null
+                }
+                if (currentExpandedId != null && expandedTask == null) {
+                    setExpandedTaskId(context, appWidgetId, null)
+                }
+
+                if (expandedTask != null) {
+                    views.setViewVisibility(R.id.widget_subtask_header, View.VISIBLE)
+                    views.setViewVisibility(R.id.widget_add_container, View.GONE)
+                    views.setViewPadding(R.id.widget_task_list, 0, 0, 0, dpToPx(context, 8))
+
+                    tintBackground(views, R.id.widget_back_bg, palette.fabColor)
+                    views.setInt(R.id.widget_back, "setColorFilter", palette.fabOnColor)
+                    views.setTextViewText(R.id.widget_subtask_header_title, expandedTask.title)
+                    views.setTextColor(R.id.widget_subtask_header_title, palette.onSurface)
+                    views.setTextViewTextSize(
+                        R.id.widget_subtask_header_title,
+                        android.util.TypedValue.COMPLEX_UNIT_SP,
+                        palette.titleFontSizeSp,
+                    )
+
+                    val backIntent = Intent(context, TasksWidgetProvider::class.java)
+                        .setAction(ACTION_WIDGET_CLICK)
+                        .putExtra(TasksWidgetContract.EXTRA_ACTION, TasksWidgetContract.ACTION_CLOSE_SUBTASKS)
+                        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                    val backPendingIntent = PendingIntent.getBroadcast(
+                        context,
+                        appWidgetId * 4 + 1,
+                        backIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_back, backPendingIntent)
+
+                    val editHeaderIntent = widgetActionIntent(context, TasksWidgetContract.ACTION_EDIT)
+                        .putExtra(TasksWidgetContract.EXTRA_TASK_ID, expandedTask.id)
+                    val editHeaderPendingIntent = PendingIntent.getActivity(
+                        context,
+                        appWidgetId * 4 + 3,
+                        editHeaderIntent,
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    )
+                    views.setOnClickPendingIntent(R.id.widget_subtask_header_title, editHeaderPendingIntent)
+                } else {
+                    views.setViewVisibility(R.id.widget_subtask_header, View.GONE)
+                    views.setViewVisibility(R.id.widget_add_container, View.VISIBLE)
+                    views.setViewPadding(R.id.widget_task_list, 0, dpToPx(context, 8), 0, dpToPx(context, 76))
+                }
 
                 val adapterIntent = Intent(context, TasksWidgetRemoteViewsService::class.java)
                     .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
@@ -136,12 +242,13 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 views.setRemoteAdapter(R.id.widget_task_list, adapterIntent)
                 views.setEmptyView(R.id.widget_task_list, R.id.widget_empty)
 
-                // --- Row interactions: broadcast-based (checkbox toggles silently, title edits open app) ---
+                // --- Row interactions: broadcast-based (checkbox toggles silently, row opens subtasks or app) ---
                 val clickTemplate = Intent(context, TasksWidgetProvider::class.java)
                     .setAction(ACTION_WIDGET_CLICK)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
                 val clickPendingIntent = PendingIntent.getBroadcast(
                     context,
-                    appWidgetId * 3 + 2,
+                    appWidgetId * 4 + 2,
                     clickTemplate,
                     PendingIntent.FLAG_UPDATE_CURRENT or
                         (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0),
@@ -197,6 +304,81 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 // Malformed JSON — ignore, the next Flutter push will fix it.
             }
         }
+
+        /** Toggle a subtask's completed state in SharedPreferences (widget-local) and queue it for durable DB/cloud sync. */
+        private fun toggleSubtaskLocally(context: Context, taskId: String, subtaskId: String) {
+            val prefs = context.getSharedPreferences(TasksWidgetContract.PREFERENCES, Context.MODE_PRIVATE)
+            val raw = prefs.getString(TasksWidgetContract.KEY_TASKS, "[]") ?: "[]"
+            var newCompleted: Boolean? = null
+            try {
+                val array = JSONArray(raw)
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    if (obj.optString("id") != taskId) continue
+                    val subtaskItems = obj.optJSONArray("subtaskItems") ?: break
+                    var completedCount = 0
+                    for (j in 0 until subtaskItems.length()) {
+                        val sub = subtaskItems.optJSONObject(j) ?: continue
+                        val subCompleted = if (sub.optString("id") == subtaskId) {
+                            val toggled = !sub.optBoolean("completed", false)
+                            sub.put("completed", toggled)
+                            newCompleted = toggled
+                            toggled
+                        } else {
+                            sub.optBoolean("completed", false)
+                        }
+                        if (subCompleted) completedCount++
+                    }
+                    if (subtaskItems.length() > 0) {
+                        obj.put("subtasks", "$completedCount/${subtaskItems.length()}")
+                    }
+                    break
+                }
+                val editor = prefs.edit().putString(TasksWidgetContract.KEY_TASKS, array.toString())
+                if (newCompleted != null) {
+                    val pendingRaw = prefs.getString(TasksWidgetContract.KEY_PENDING_SUBTASK_TOGGLES, "[]") ?: "[]"
+                    val pendingArray = runCatching { JSONArray(pendingRaw) }.getOrElse { JSONArray() }
+                    val updatedPending = JSONArray()
+                    for (i in 0 until pendingArray.length()) {
+                        val item = pendingArray.optJSONObject(i) ?: continue
+                        if (!(item.optString("taskId") == taskId && item.optString("subtaskId") == subtaskId)) {
+                            updatedPending.put(item)
+                        }
+                    }
+                    updatedPending.put(
+                        JSONObject().apply {
+                            put("taskId", taskId)
+                            put("subtaskId", subtaskId)
+                            put("completed", newCompleted)
+                            put("updatedAtMs", System.currentTimeMillis())
+                        },
+                    )
+                    editor.putString(TasksWidgetContract.KEY_PENDING_SUBTASK_TOGGLES, updatedPending.toString())
+                }
+                editor.apply()
+            } catch (_: Exception) {
+                // Malformed JSON — ignore, the next Flutter push will fix it.
+            }
+        }
+
+        internal fun expandedTaskId(context: Context, appWidgetId: Int): String? {
+            if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return null
+            val prefs = context.getSharedPreferences(TasksWidgetContract.PREFERENCES, Context.MODE_PRIVATE)
+            return prefs.getString("${TasksWidgetContract.KEY_EXPANDED_TASK_PREFIX}$appWidgetId", null)
+                ?.takeIf { it.isNotBlank() }
+        }
+
+        internal fun setExpandedTaskId(context: Context, appWidgetId: Int, taskId: String?) {
+            if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+            val prefs = context.getSharedPreferences(TasksWidgetContract.PREFERENCES, Context.MODE_PRIVATE)
+            val key = "${TasksWidgetContract.KEY_EXPANDED_TASK_PREFIX}$appWidgetId"
+            prefs.edit().apply {
+                if (taskId.isNullOrBlank()) remove(key) else putString(key, taskId)
+            }.apply()
+        }
+
+        private fun dpToPx(context: Context, dp: Int): Int =
+            (dp * context.resources.displayMetrics.density).toInt()
 
         internal fun taskRows(context: Context): List<WidgetTaskRow> {
             val raw = context.getSharedPreferences(
@@ -394,9 +576,10 @@ class TasksWidgetProvider : AppWidgetProvider() {
                 )
                 .also { if (action.isNotEmpty()) it.putExtra(TasksWidgetContract.EXTRA_ACTION, action) }
 
-        internal fun fillInIntent(action: String, taskId: String): Intent =
+        internal fun fillInIntent(action: String, taskId: String, subtaskId: String? = null): Intent =
             Intent().putExtra(TasksWidgetContract.EXTRA_ACTION, action)
                 .putExtra(TasksWidgetContract.EXTRA_TASK_ID, taskId)
+                .also { if (subtaskId != null) it.putExtra(TasksWidgetContract.EXTRA_SUBTASK_ID, subtaskId) }
     }
 }
 

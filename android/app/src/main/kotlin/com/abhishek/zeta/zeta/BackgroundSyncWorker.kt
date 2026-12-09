@@ -36,11 +36,14 @@ class BackgroundSyncWorker(
     override suspend fun doWork(): Result {
         val checkPaletteOnly = inputData.getBoolean(EXTRA_CHECK_PALETTE_ONLY, false)
         if (checkPaletteOnly) {
-            val pendingToggles = applicationContext.getSharedPreferences(
+            val widgetPrefs = applicationContext.getSharedPreferences(
                 TasksWidgetContract.PREFERENCES,
                 Context.MODE_PRIVATE,
-            ).getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]"
-            val hasPendingToggles = pendingToggles.isNotBlank() && pendingToggles != "[]"
+            )
+            val pendingToggles = widgetPrefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]"
+            val pendingSubtaskToggles = widgetPrefs.getString(TasksWidgetContract.KEY_PENDING_SUBTASK_TOGGLES, "[]") ?: "[]"
+            val hasPendingToggles = (pendingToggles.isNotBlank() && pendingToggles != "[]") ||
+                (pendingSubtaskToggles.isNotBlank() && pendingSubtaskToggles != "[]")
             val hasPendingSessions = PomodoroNotificationService
                 .getCompletedSessionsList(applicationContext)
                 .isNotEmpty()
@@ -84,6 +87,20 @@ class BackgroundSyncWorker(
                         "clearPendingTaskToggles" -> {
                             val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
                             clearPendingTaskToggles(applicationContext, maxTimestampMs)
+                            result.success(null)
+                        }
+                        "getPendingSubtaskToggles" -> {
+                            val prefs = applicationContext.getSharedPreferences(
+                                TasksWidgetContract.PREFERENCES,
+                                Context.MODE_PRIVATE,
+                            )
+                            result.success(
+                                prefs.getString(TasksWidgetContract.KEY_PENDING_SUBTASK_TOGGLES, "[]") ?: "[]",
+                            )
+                        }
+                        "clearPendingSubtaskToggles" -> {
+                            val maxTimestampMs = (call.arguments as? Number)?.toLong() ?: Long.MAX_VALUE
+                            clearPendingSubtaskToggles(applicationContext, maxTimestampMs)
                             result.success(null)
                         }
                         "getPendingPomodoroSessions" -> {
@@ -242,11 +259,19 @@ class BackgroundSyncWorker(
         }
 
         internal fun clearPendingTaskToggles(context: Context, maxTimestampMs: Long) {
+            clearPendingTogglesForKey(context, TasksWidgetContract.KEY_PENDING_TOGGLES, maxTimestampMs)
+        }
+
+        internal fun clearPendingSubtaskToggles(context: Context, maxTimestampMs: Long) {
+            clearPendingTogglesForKey(context, TasksWidgetContract.KEY_PENDING_SUBTASK_TOGGLES, maxTimestampMs)
+        }
+
+        private fun clearPendingTogglesForKey(context: Context, key: String, maxTimestampMs: Long) {
             val prefs = context.getSharedPreferences(
                 TasksWidgetContract.PREFERENCES,
                 Context.MODE_PRIVATE,
             )
-            val raw = prefs.getString(TasksWidgetContract.KEY_PENDING_TOGGLES, "[]") ?: "[]"
+            val raw = prefs.getString(key, "[]") ?: "[]"
             val remaining = JSONArray()
             runCatching {
                 val arr = JSONArray(raw)
@@ -258,7 +283,7 @@ class BackgroundSyncWorker(
                 }
             }
             prefs.edit()
-                .putString(TasksWidgetContract.KEY_PENDING_TOGGLES, remaining.toString())
+                .putString(key, remaining.toString())
                 .apply()
         }
     }

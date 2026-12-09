@@ -91,7 +91,28 @@ Future<void> runBackgroundSync() async {
           maxTimestampMs,
         );
       }
+    }
 
+    // 1b. Drain pending Tasks widget subtask toggles into Drift + SyncOutboxDao
+    final rawSubtaskToggles =
+        await _bgChannel.invokeMethod<String>('getPendingSubtaskToggles') ??
+            '[]';
+    final subtaskToggles = decodePendingSubtaskToggles(rawSubtaskToggles);
+    if (subtaskToggles.isNotEmpty) {
+      final maxSubtaskTimestampMs = await applyPendingSubtaskToggles(
+        taskDao: taskDao,
+        toggles: subtaskToggles,
+        stopOnMissing: supabaseInitFailed && AccountScope.userId == null,
+      );
+      if (maxSubtaskTimestampMs > 0) {
+        await _bgChannel.invokeMethod<void>(
+          'clearPendingSubtaskToggles',
+          maxSubtaskTimestampMs,
+        );
+      }
+    }
+
+    if (toggles.isNotEmpty || subtaskToggles.isNotEmpty) {
       final updatedTasks = await taskDao.getActiveTasks();
       final rowsJson = jsonEncode(
         AndroidTasksWidgetService.buildTaskRowsPayload(updatedTasks),
@@ -117,7 +138,9 @@ Future<void> runBackgroundSync() async {
     }
 
     final hasPendingWork =
-        toggles.isNotEmpty || (rawSessions != null && rawSessions.isNotEmpty);
+        toggles.isNotEmpty ||
+        subtaskToggles.isNotEmpty ||
+        (rawSessions != null && rawSessions.isNotEmpty);
     if (supabaseInitFailed && hasPendingWork) {
       needsRetry = true;
     }
@@ -248,6 +271,88 @@ Future<int> applyPendingTaskToggles({
     existing.completedAt = toggle.completed
         ? (existing.completedAt ?? updatedAt)
         : null;
+    await taskDao.upsertTaskAndQueue(existing);
+  }
+  return maxTimestampMs;
+}
+
+class PendingWidgetSubtaskToggle {
+  final String taskId;
+  final String subtaskId;
+  final bool completed;
+  final int updatedAtMs;
+
+  const PendingWidgetSubtaskToggle({
+    required this.taskId,
+    required this.subtaskId,
+    required this.completed,
+    required this.updatedAtMs,
+  });
+}
+
+List<PendingWidgetSubtaskToggle> decodePendingSubtaskToggles(String rawJson) {
+  try {
+    final decoded = jsonDecode(rawJson);
+    if (decoded is! List) return const [];
+    final result = <PendingWidgetSubtaskToggle>[];
+    for (final item in decoded) {
+      if (item is! Map) continue;
+      final taskId = item['taskId']?.toString() ?? '';
+      final subtaskId = item['subtaskId']?.toString() ?? '';
+      if (taskId.isEmpty || subtaskId.isEmpty) continue;
+      final completed = item['completed'] == true;
+      final updatedAtMs = (item['updatedAtMs'] as num?)?.toInt() ?? 0;
+      result.add(
+        PendingWidgetSubtaskToggle(
+          taskId: taskId,
+          subtaskId: subtaskId,
+          completed: completed,
+          updatedAtMs: updatedAtMs,
+        ),
+      );
+    }
+    return result;
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Applies [toggles] to subtasks in [taskDao] via `upsertTaskAndQueue`,
+/// returning the maximum `updatedAtMs` processed.
+Future<int> applyPendingSubtaskToggles({
+  required TaskDao taskDao,
+  required List<PendingWidgetSubtaskToggle> toggles,
+  bool stopOnMissing = false,
+}) async {
+  var maxTimestampMs = 0;
+  for (final toggle in toggles) {
+    final existing = await taskDao.getTaskById(toggle.taskId);
+    if (existing == null) {
+      if (stopOnMissing) break;
+      if (toggle.updatedAtMs > maxTimestampMs) {
+        maxTimestampMs = toggle.updatedAtMs;
+      }
+      continue;
+    }
+
+    if (toggle.updatedAtMs > maxTimestampMs) {
+      maxTimestampMs = toggle.updatedAtMs;
+    }
+
+    final subtaskIndex = existing.subtasks.indexWhere(
+      (s) => s.id == toggle.subtaskId,
+    );
+    if (subtaskIndex == -1) continue;
+    if (existing.subtasks[subtaskIndex].completed == toggle.completed) {
+      continue;
+    }
+
+    final updatedAt = toggle.updatedAtMs > 0
+        ? DateTime.fromMillisecondsSinceEpoch(toggle.updatedAtMs)
+        : DateTime.now();
+
+    existing.subtasks[subtaskIndex].completed = toggle.completed;
+    existing.updatedAt = updatedAt;
     await taskDao.upsertTaskAndQueue(existing);
   }
   return maxTimestampMs;

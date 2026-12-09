@@ -8,6 +8,8 @@ internal object TasksWidgetContract {
     const val PREFERENCES = "zeta_tasks_widget"
     const val KEY_TASKS = "tasks"
     const val KEY_PENDING_TOGGLES = "pending_toggles"
+    const val KEY_PENDING_SUBTASK_TOGGLES = "pending_subtask_toggles"
+    const val KEY_EXPANDED_TASK_PREFIX = "expanded_task_id_"
     const val KEY_SECONDARY_CONTAINER = "secondary_container"
     const val KEY_ON_SECONDARY_CONTAINER = "on_secondary_container"
     const val KEY_TERTIARY_CONTAINER = "tertiary_container"
@@ -38,10 +40,14 @@ internal object TasksWidgetContract {
 
     const val EXTRA_ACTION = "zeta_widget_action"
     const val EXTRA_TASK_ID = "zeta_widget_task_id"
+    const val EXTRA_SUBTASK_ID = "zeta_widget_subtask_id"
 
     const val ACTION_CREATE = "create"
     const val ACTION_EDIT = "edit"
     const val ACTION_TOGGLE = "toggle"
+    const val ACTION_OPEN_SUBTASKS = "openSubtasks"
+    const val ACTION_CLOSE_SUBTASKS = "closeSubtasks"
+    const val ACTION_TOGGLE_SUBTASK = "toggleSubtask"
     const val ACTION_CONFIGURE = "configure"
 }
 
