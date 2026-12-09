@@ -385,13 +385,17 @@ class _TaskCardItemState extends State<TaskCardItem> {
       label: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('$completedCount/${subtasks.length}'),
-          const SizedBox(width: 4),
+          Text(
+  '$completedCount/${subtasks.length}',
+  style: const TextStyle(fontSize: 16),
+),
+
+          const SizedBox(width: 6),
           Icon(
             isExpanded
                 ? Symbols.collapse_all_rounded
                 : Symbols.expand_all_rounded,
-            size: 20,
+            size: 17,
             fontWeight: FontWeight.w900,
           ),
         ],

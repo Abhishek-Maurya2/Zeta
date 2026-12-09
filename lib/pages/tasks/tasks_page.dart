@@ -134,14 +134,14 @@ class _TasksPageState extends State<TasksPage> {
           },
           label: Row(
         mainAxisSize: MainAxisSize.min,
-        children: [const Text('Completed'),
-        const SizedBox(width: 6),
-           Icon(
-            _isCompletedExpanded
+        children: [
+			const Text('Completed', style: const TextStyle(fontSize: 18),),
+        	const SizedBox(width: 6),
+			Icon(_isCompletedExpanded
                 ? Symbols.collapse_all_rounded
                 : Symbols.expand_all_rounded,
-            size: 22,
-            weight: 900,
+            	size: 22,
+            	weight: 900,
           ),
           ],
           ),

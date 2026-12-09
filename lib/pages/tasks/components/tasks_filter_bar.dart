@@ -507,7 +507,7 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                 }
               },
               actions: [
-                const M3EButtonGroupAction(label: Text('All')),
+                const M3EButtonGroupAction(label: Text('All',style: const TextStyle(fontSize: 15),)),
                 for (final category in visibleCategories)
                   M3EButtonGroupAction(
                     icon: provider.selectedCategoryFilter == category.id
@@ -519,6 +519,7 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                         category.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+style: const TextStyle(fontSize: 15),
                       ),
                     ),
                   ),
@@ -579,6 +580,12 @@ class _CategoryDropdownEntry {
 }
 
 class _TasksSortSplitButton extends StatefulWidget {
+  final TaskSortOption sortBy;
+  final TaskProvider taskProvider;
+  final ColorScheme colorScheme;
+  final ValueChanged<TaskSortOption> onSortChanged;
+  final VoidCallback onCycleSort;
+
   const _TasksSortSplitButton({
     required this.sortBy,
     required this.taskProvider,
@@ -587,17 +594,24 @@ class _TasksSortSplitButton extends StatefulWidget {
     required this.onCycleSort,
   });
 
-  final TaskSortOption sortBy;
-  final TaskProvider taskProvider;
-  final ColorScheme colorScheme;
-  final ValueChanged<TaskSortOption> onSortChanged;
-  final VoidCallback onCycleSort;
-
   @override
   State<_TasksSortSplitButton> createState() => _TasksSortSplitButtonState();
 }
 
 class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
+  bool _isMenuOpen = false;
+
+  Future<void> _handleOpenMenu(BuildContext buttonContext) async {
+    setState(() => _isMenuOpen = true);
+    try {
+      await _showSortMenu(buttonContext);
+    } finally {
+      if (mounted) {
+        setState(() => _isMenuOpen = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Builder(
@@ -620,7 +634,7 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
               widget.onCycleSort();
             } else if (index == 1) {
               ZetaHaptics.light();
-              unawaited(_showSortMenu(buttonContext));
+              unawaited(_handleOpenMenu(buttonContext));
             }
           },
           actions: [
@@ -633,10 +647,15 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
             ),
             M3EButtonGroupAction(
               // minWidth: 42,
+              decoration: _isMenuOpen
+                  ? const M3EButtonDecoration(borderRadius: 999)
+                  : null,
               label: Semantics(
                 label: 'Sort options',
-                child: const Icon(
-                  Symbols.expand_more_rounded,
+                child: Icon(
+                  _isMenuOpen
+                      ? Symbols.expand_less_rounded
+                      : Symbols.expand_more_rounded,
                   size: 22,
                   weight: 900,
                 ),
