@@ -583,7 +583,7 @@ class _ActionDock extends StatelessWidget {
             ClipRRect(
               borderRadius: M3EShapes.radiusSmall,
               child: SizedBox(
-                height: 12,
+                height: 16,
                 child: M3EProgressIndicator.linearWavy(
                   value: progress,
                   color: colorScheme.primary,

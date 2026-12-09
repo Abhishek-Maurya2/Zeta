@@ -101,47 +101,81 @@ void main() {
         taskProvider.dispose();
         CrossDeviceService.instance.dispose();
       });
+    });
 
-      test(
-        'sorts due dates by time and places date-only tasks at day end',
-        () async {
-          const dueDate = '2026-12-09';
-          await taskProvider.addTask(title: 'No time', dueDate: dueDate);
-          await taskProvider.addTask(
-            title: 'Afternoon',
-            dueDate: dueDate,
-            hasTime: true,
-            dueTime: '3:00 PM',
-          );
-          await taskProvider.addTask(
-            title: 'Morning',
-            dueDate: dueDate,
-            hasTime: true,
-            dueTime: '9:00 AM',
-          );
-          await taskProvider.addTask(title: 'No due date');
+    test(
+      'sorts due dates by time and places date-only tasks at day end',
+      () async {
+        const dueDate = '2026-12-09';
+        await taskProvider.addTask(title: 'No time', dueDate: dueDate);
+        await taskProvider.addTask(
+          title: 'Afternoon',
+          dueDate: dueDate,
+          hasTime: true,
+          dueTime: '3:00 PM',
+        );
+        await taskProvider.addTask(
+          title: 'Morning',
+          dueDate: dueDate,
+          hasTime: true,
+          dueTime: '9:00 AM',
+        );
+        await taskProvider.addTask(title: 'No due date');
 
-          taskProvider.setSortBy(TaskSortOption.dueDate);
+        taskProvider.setSortBy(TaskSortOption.dueDate);
 
-          const expectedOrder = ['Morning', 'Afternoon', 'No time'];
-          expect(
-            taskProvider.filteredAndSortedTasks
-                .map((task) => task.title)
-                .toList(),
-            [...expectedOrder, 'No due date'],
-          );
-          expect(
-            taskProvider.dueActiveTasks.map((task) => task.title).toList(),
-            expectedOrder,
-          );
-          expect(
-            taskProvider.tasksByDateKey['2026-12-9']
-                ?.map((task) => task.title)
-                .toList(),
-            expectedOrder,
-          );
-        },
+        const expectedOrder = ['Morning', 'Afternoon', 'No time'];
+        expect(
+          taskProvider.filteredAndSortedTasks
+              .map((task) => task.title)
+              .toList(),
+          [...expectedOrder, 'No due date'],
+        );
+        expect(
+          taskProvider.dueActiveTasks.map((task) => task.title).toList(),
+          expectedOrder,
+        );
+        expect(
+          taskProvider.tasksByDateKey['2026-12-9']
+              ?.map((task) => task.title)
+              .toList(),
+          expectedOrder,
+        );
+      },
+    );
+
+    test('category counts include pending tasks only', () async {
+      final work = await taskProvider.createCategory(name: 'Work');
+      final pendingWorkId = await taskProvider.addTask(
+        title: 'Pending work',
+        categoryId: work.id,
       );
+      final completedWorkId = await taskProvider.addTask(
+        title: 'Completed work',
+        categoryId: work.id,
+      );
+      final pendingUncategorizedId = await taskProvider.addTask(
+        title: 'Pending uncategorized',
+      );
+      final completedUncategorizedId = await taskProvider.addTask(
+        title: 'Completed uncategorized',
+      );
+
+      taskProvider.markTaskCompleted(completedWorkId);
+      taskProvider.markTaskCompleted(completedUncategorizedId);
+
+      expect(taskProvider.countForCategoryFilter(work.id), 1);
+      expect(
+        taskProvider.countForCategoryFilter(
+          TaskProvider.uncategorizedFilterValue,
+        ),
+        1,
+      );
+      expect(taskProvider.countForCategoryFilter(null), 2);
+      expect(taskProvider.pendingTasks.map((task) => task.id).toSet(), {
+        pendingWorkId,
+        pendingUncategorizedId,
+      });
     });
 
     test('creates, assigns, bulk-assigns, filters orthogonally, and deletes categories', () async {
@@ -351,8 +385,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(GlassSurface), findsOneWidget);
-      expect(find.text('Date Created'), findsOneWidget);
-      expect(find.text('Alphabetical'), findsOneWidget);
+      expect(find.text('Due Date'), findsOneWidget);
+      expect(find.text('Newest'), findsWidgets);
+      expect(find.text('Oldest'), findsOneWidget);
+      expect(find.text('Date Created'), findsNothing);
+      expect(find.text('Alphabetical'), findsNothing);
     });
 
     testWidgets(

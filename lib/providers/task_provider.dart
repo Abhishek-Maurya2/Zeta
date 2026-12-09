@@ -283,13 +283,14 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
 
   int countForCategoryFilter(String? categoryFilter) {
     final map = categoriesById;
-    if (categoryFilter == null) return _tasks.length;
-    if (categoryFilter == uncategorizedFilterValue) {
-      return _tasks
-          .where((t) => t.categoryId == null || !map.containsKey(t.categoryId))
-          .length;
-    }
-    return _tasks.where((t) => t.categoryId == categoryFilter).length;
+    return _tasks.where((task) {
+      if (task.completed) return false;
+      if (categoryFilter == null) return true;
+      if (categoryFilter == uncategorizedFilterValue) {
+        return task.categoryId == null || !map.containsKey(task.categoryId);
+      }
+      return task.categoryId == categoryFilter;
+    }).length;
   }
 
   TaskSortOption get sortBy => _sortBy;
@@ -573,8 +574,13 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void cycleSortOption() {
-    const values = TaskSortOption.values;
-    final nextIndex = (values.indexOf(_sortBy) + 1) % values.length;
+    const values = [
+      TaskSortOption.creationDesc,
+      TaskSortOption.creationAsc,
+      TaskSortOption.dueDate,
+    ];
+    final currentIndex = values.indexOf(_sortBy);
+    final nextIndex = currentIndex == -1 ? 0 : (currentIndex + 1) % values.length;
     _sortBy = values[nextIndex];
     _invalidateCache();
     notifyListeners();
@@ -818,6 +824,9 @@ class TaskProvider extends ChangeNotifier with WidgetsBindingObserver {
           (e) => e.name == savedSort,
           orElse: () => TaskSortOption.creationDesc,
         );
+        if (_sortBy == TaskSortOption.az || _sortBy == TaskSortOption.za) {
+          _sortBy = TaskSortOption.creationDesc;
+        }
       }
       final savedCompletedSort = prefs.getString(_completedSortByPrefKey);
       if (savedCompletedSort != null) {

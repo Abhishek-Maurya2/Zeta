@@ -161,8 +161,8 @@ class _PomodoroTimerDisplayState extends State<PomodoroTimerDisplay>
                           strokeWidth: 15 * scale,
                           wavelength: 50 * scale,
                           trackStrokeWidth: 12 * scale,
-                          color: colorScheme.primary,
-                          trackColor: colorScheme.surfaceContainerHighest,
+                          color: colorScheme.tertiary,
+                          trackColor: colorScheme.tertiaryContainer,
                         );
                       },
                     ),
@@ -195,7 +195,7 @@ class _PomodoroTimerDisplayState extends State<PomodoroTimerDisplay>
                         fontFamily: 'GoogleSansFlex',
                         fontSize: 75 * scale,
                         height: 1.0,
-                        color: colorScheme.tertiary,
+                        color: colorScheme.primary,
                         fontFeatures: const [FontFeature.tabularFigures()],
                         fontVariations: [
                           FontVariation('wght', animatedWeight),
@@ -227,9 +227,9 @@ class _PomodoroTimerDisplayState extends State<PomodoroTimerDisplay>
                                     width: leadingSlotWidth,
                                     child: Center(
                                       child: Icon(
-                                        Icons.timer_outlined,
+                                        Icons.timer_rounded,
                                         size: 38 * scale,
-                                        color: colorScheme.tertiary,
+                                        color: colorScheme.primary,
                                       ),
                                     ),
                                   ),
@@ -256,7 +256,7 @@ class _PomodoroTimerDisplayState extends State<PomodoroTimerDisplay>
                                           width: dotSize,
                                           height: dotSize,
                                           decoration: BoxDecoration(
-                                            color: colorScheme.tertiary,
+                                            color: colorScheme.primary,
                                             borderRadius: BorderRadius.circular(
                                               dotRadius,
                                             ),
@@ -267,7 +267,7 @@ class _PomodoroTimerDisplayState extends State<PomodoroTimerDisplay>
                                           width: dotSize,
                                           height: dotSize,
                                           decoration: BoxDecoration(
-                                            color: colorScheme.tertiary,
+                                            color: colorScheme.primary,
                                             borderRadius: BorderRadius.circular(
                                               dotRadius,
                                             ),

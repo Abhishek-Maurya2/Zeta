@@ -404,6 +404,7 @@ class _TaskCardItemState extends State<TaskCardItem> {
         foregroundColor: colorScheme.onPrimaryContainer,
       ),
       onPressed: widget.onToggleExpand,
+      enableFeedback: true,
     );
   }
 

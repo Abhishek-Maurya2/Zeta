@@ -240,9 +240,9 @@ class _ProfileAvatarMenuState extends State<ProfileAvatarMenu>
                 ),
                 child: GlassSurface(
                   borderRadius: BorderRadius.circular(_isExpanded ? 24 : 16),
-                  blurSigma: 12,
+                  blurSigma: 8,
                   color: colorScheme.tertiaryContainer.withValues(
-                    alpha: isDark ? 0.65 : 0.45,
+                    alpha: isDark ? 0.65 : 0.5,
                   ),
                   child: AnimatedSize(
                     duration: M3MotionDuration.medium3,
@@ -765,7 +765,11 @@ class _ProfileCardContent extends StatelessWidget {
                   return M3EList(
                     color: isDark
                         ? colorScheme.tertiary.withValues(alpha: 0.3)
-                        : colorScheme.tertiaryContainer.withValues(alpha: 0.5),
+                        : colorScheme.surfaceContainerLowest.withValues(alpha: 0.5),
+                    border: BorderSide(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.1),
+                      width: 1,
+                    ),
                     itemCount: menuItems.length,
                     onTap: (index) => menuActions[index](),
                     itemBuilder: (context, index) => menuItems[index],

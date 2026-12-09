@@ -448,7 +448,7 @@ class _WeatherFlyoutCard extends StatelessWidget {
       borderRadius: BorderRadius.circular(24),
       blurSigma: 12,
       child: Card(
-        color: colorScheme.tertiaryContainer.withValues(alpha: 0.4),
+        color: colorScheme.tertiaryContainer.withValues(alpha: 0.3),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         elevation: 0,
         margin: EdgeInsets.zero,
@@ -643,6 +643,7 @@ class _WeatherFlyoutCard extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(width: 8),
 
               // ─── 24-Hour Forecast Horizontal Strip ───────────────────────
               if (hourly.isNotEmpty) ...[
@@ -660,7 +661,7 @@ class _WeatherFlyoutCard extends StatelessWidget {
                         width: 52,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 4,
-                          vertical: 10,
+                          vertical: 6,
                         ),
                         decoration: BoxDecoration(
                           color: isNow
@@ -668,11 +669,17 @@ class _WeatherFlyoutCard extends StatelessWidget {
                               : isDark
                               ? colorScheme.tertiary.withValues(alpha: 0.1)
                               : colorScheme.surfaceContainerLowest.withValues(
-                                  alpha: 0.5,
+                                  alpha: 0.4,
                                 ),
                           borderRadius: isNow
                               ? BorderRadius.circular(30)
                               : BorderRadius.circular(8),
+                           border: Border.all(
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.1,
+                            ),
+                            width: 1,
+                          ),
                         ),
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -726,8 +733,12 @@ class _WeatherFlyoutCard extends StatelessWidget {
               M3EList(
                 color: isDark
                     ? colorScheme.tertiary.withValues(alpha: 0.1)
-                    : colorScheme.surfaceContainerLowest.withValues(alpha: 0.5),
+                    : colorScheme.surfaceContainerLowest.withValues(alpha: 0.4),
                 itemCount: 2,
+                 border: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.2),
+                  width: 1,
+                ),
                 onTap: (index) async {
                   if (index == 0) {
                     if (!weatherProvider.isWeatherLoading) {

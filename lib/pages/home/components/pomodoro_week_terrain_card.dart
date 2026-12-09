@@ -205,124 +205,206 @@ class _PomodoroWeekTerrainCardState extends State<PomodoroWeekTerrainCard> {
           ),
           const SizedBox(height: 20),
 
-          // Material 3 Expressive Tonal Bar Chart
+          // Material 3 Expressive Tonal Bar Chart & Aligned Day Pill Labels
           LayoutBuilder(
             builder: (context, constraints) {
+              final availableWidth = constraints.maxWidth;
+              if (availableWidth <= 0) {
+                return const SizedBox.shrink();
+              }
+
+              final minSlotWidth = _computeMinSlotWidth(
+                context,
+                days,
+                textTheme.labelMedium,
+              );
+              final minChartWidth = minSlotWidth * days.length;
+              final isScrollable = availableWidth < minChartWidth;
+              final chartWidth = isScrollable ? minChartWidth : availableWidth;
+
               void selectAtPosition(Offset localPosition) {
-                if (constraints.maxWidth <= 0 || values.isEmpty) return;
-                final idx =
-                    ((localPosition.dx / constraints.maxWidth) * values.length)
-                        .floor()
-                        .clamp(0, values.length - 1);
+                if (chartWidth <= 0 || values.isEmpty) return;
+                final idx = ((localPosition.dx / chartWidth) * values.length)
+                    .floor()
+                    .clamp(0, values.length - 1);
                 if (_selectedDayIndex != idx) {
                   ZetaHaptics.selection();
                   setState(() => _selectedDayIndex = idx);
                 }
               }
 
-              return MouseRegion(
-                onHover: (event) => selectAtPosition(event.localPosition),
-                onExit: (_) {
-                  if (_selectedDayIndex != null) {
-                    setState(() => _selectedDayIndex = null);
-                  }
-                },
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapDown: (details) => selectAtPosition(details.localPosition),
-                  onHorizontalDragStart: (details) =>
-                      selectAtPosition(details.localPosition),
-                  onHorizontalDragUpdate: (details) =>
-                      selectAtPosition(details.localPosition),
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(begin: 0.0, end: 1.0),
-                    duration: M3MotionDuration.medium3,
-                    curve: M3MotionEasing.emphasizedDecelerate,
-                    builder: (context, revealProgress, _) {
-                      return CustomPaint(
-                        size: Size(constraints.maxWidth, 116),
-                        painter: _ExpressiveWeekBarPainter(
-                          values: values,
-                          selectedIndex: _selectedDayIndex,
-                          goalMinutes: weekDailyGoalMinutes.toDouble(),
-                          revealProgress: revealProgress,
-                          selectedColor: colorScheme.primary,
-                          goalMetColor: colorScheme.primary,
-                          highColor: colorScheme.tertiaryContainer,
-                          mediumColor: colorScheme.secondaryContainer,
-                          lowColor: colorScheme.errorContainer,
-                          emptyColor: colorScheme.surfaceContainerHighest,
-                          goalLineColor: colorScheme.outlineVariant,
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 10),
-
-          // Expressive Day Pill Labels aligned under each bar
-          Row(
-            children: List.generate(days.length, (i) {
-              final isSelected = _selectedDayIndex == i;
-              final isToday = days[i]['isHighlighted'] == true;
-
-              final Color pillBg;
-              final Color labelColor;
-              if (isSelected) {
-                pillBg = colorScheme.primaryContainer;
-                labelColor = colorScheme.onPrimaryContainer;
-              } else if (isToday) {
-                pillBg = colorScheme.secondaryContainer.withValues(alpha: 0.65);
-                labelColor = colorScheme.onSecondaryContainer;
-              } else {
-                pillBg = Colors.transparent;
-                labelColor = colorScheme.onSurfaceVariant;
-              }
-
-              return Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () {
-                    ZetaHaptics.selection();
-                    setState(
-                      () => _selectedDayIndex =
-                          _selectedDayIndex == i ? null : i,
-                    );
-                  },
-                  child: Center(
-                    child: AnimatedContainer(
-                      duration: M3MotionDuration.short4,
-                      curve: M3MotionEasing.emphasizedDecelerate,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: pillBg,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        days[i]['label'] as String,
-                        style: textTheme.labelMedium?.copyWith(
-                          fontFamily: 'GoogleSansFlex',
-                          fontWeight: isSelected || isToday
-                              ? FontWeight.w700
-                              : FontWeight.w500,
-                          color: labelColor,
+              final chartAndLabels = SizedBox(
+                width: chartWidth,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    MouseRegion(
+                      onHover: (event) => selectAtPosition(event.localPosition),
+                      onExit: (_) {
+                        if (_selectedDayIndex != null) {
+                          setState(() => _selectedDayIndex = null);
+                        }
+                      },
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapDown: isScrollable
+                            ? null
+                            : (details) =>
+                                  selectAtPosition(details.localPosition),
+                        onTapUp: isScrollable
+                            ? (details) =>
+                                  selectAtPosition(details.localPosition)
+                            : null,
+                        onHorizontalDragStart: isScrollable
+                            ? null
+                            : (details) =>
+                                  selectAtPosition(details.localPosition),
+                        onHorizontalDragUpdate: isScrollable
+                            ? null
+                            : (details) =>
+                                  selectAtPosition(details.localPosition),
+                        child: TweenAnimationBuilder<double>(
+                          tween: Tween<double>(begin: 0.0, end: 1.0),
+                          duration: M3MotionDuration.medium3,
+                          curve: M3MotionEasing.emphasizedDecelerate,
+                          builder: (context, revealProgress, _) {
+                            return CustomPaint(
+                              size: Size(chartWidth, 116),
+                              painter: _ExpressiveWeekBarPainter(
+                                values: values,
+                                selectedIndex: _selectedDayIndex,
+                                goalMinutes: weekDailyGoalMinutes.toDouble(),
+                                revealProgress: revealProgress,
+                                selectedColor: colorScheme.primary,
+                                goalMetColor: colorScheme.primary,
+                                highColor: colorScheme.tertiaryContainer,
+                                mediumColor: colorScheme.secondaryContainer,
+                                lowColor: colorScheme.errorContainer,
+                                emptyColor: colorScheme.surfaceContainerHighest,
+                                goalLineColor: colorScheme.outlineVariant,
+                              ),
+                            );
+                          },
                         ),
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 10),
+
+                    // Expressive Day Pill Labels aligned under each bar
+                    Row(
+                      children: List.generate(days.length, (i) {
+                        final isSelected = _selectedDayIndex == i;
+                        final isToday = days[i]['isHighlighted'] == true;
+
+                        final Color pillBg;
+                        final Color labelColor;
+                        if (isSelected) {
+                          pillBg = colorScheme.primaryContainer;
+                          labelColor = colorScheme.onPrimaryContainer;
+                        } else if (isToday) {
+                          pillBg = colorScheme.secondaryContainer.withValues(
+                            alpha: 0.65,
+                          );
+                          labelColor = colorScheme.onSecondaryContainer;
+                        } else {
+                          pillBg = Colors.transparent;
+                          labelColor = colorScheme.onSurfaceVariant;
+                        }
+
+                        return Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              ZetaHaptics.selection();
+                              setState(
+                                () => _selectedDayIndex =
+                                    _selectedDayIndex == i ? null : i,
+                              );
+                            },
+                            child: Center(
+                              child: AnimatedContainer(
+                                duration: M3MotionDuration.short4,
+                                curve: M3MotionEasing.emphasizedDecelerate,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: pillBg,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  days[i]['label'] as String,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: textTheme.labelMedium?.copyWith(
+                                    fontFamily: 'GoogleSansFlex',
+                                    fontWeight: isSelected || isToday
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: labelColor,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }),
+                    ),
+                  ],
                 ),
               );
-            }),
+
+              if (!isScrollable) {
+                return chartAndLabels;
+              }
+
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                reverse: true,
+                physics: const BouncingScrollPhysics(),
+                child: chartAndLabels,
+              );
+            },
           ),
         ],
       ),
     );
+  }
+
+  /// Measures the widest day label so each bar slot preserves full pill
+  /// padding without wrapping on narrow screens.
+  double _computeMinSlotWidth(
+    BuildContext context,
+    List<Map<String, dynamic>> days,
+    TextStyle? labelStyle,
+  ) {
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final boldStyle = labelStyle?.copyWith(
+      fontFamily: 'GoogleSansFlex',
+      fontWeight: FontWeight.w700,
+    );
+
+    double maxLabelWidth = 0.0;
+    for (final day in days) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: day['label'] as String,
+          style: boldStyle,
+        ),
+        maxLines: 1,
+        textDirection: textDirection,
+        textScaler: textScaler,
+      )..layout();
+      if (painter.width > maxLabelWidth) {
+        maxLabelWidth = painter.width;
+      }
+      painter.dispose();
+    }
+
+    // 16dp pill horizontal padding (8 * 2) + at least 4dp breathing room.
+    return math.max(46.0, maxLabelWidth + 20.0);
   }
 }
 

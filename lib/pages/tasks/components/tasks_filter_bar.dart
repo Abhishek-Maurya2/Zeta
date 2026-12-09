@@ -10,6 +10,7 @@ import '../../../components/glass_m3e_menu.dart';
 import '../../../components/glass_surface.dart';
 import '../../../models/task_category.dart';
 import '../../../providers/task_provider.dart';
+import '../../../theme/breakpoints.dart';
 import '../../../theme/motion_tokens.dart';
 import '../../../utils/haptics.dart';
 
@@ -251,7 +252,7 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                 ),
                 child: GlassSurface(
                   borderRadius: BorderRadius.circular(24),
-                  blurSigma: 8,
+                  blurSigma: 6,
                   color: colorScheme.tertiaryContainer.withValues(alpha: 0.5),
                   border: Border.all(
                     color: colorScheme.outlineVariant.withValues(alpha: 0.1),
@@ -266,7 +267,8 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                         // Search bar (matching Space Canvas dropdown)
                         Container(
                           decoration: BoxDecoration(
-                            color: colorScheme.surface.withValues(alpha: 0.55),
+                            color: colorScheme.surfaceContainerLowest
+                                .withValues(alpha: 0.5),
                             borderRadius: BorderRadius.circular(25),
                           ),
                           child: TextField(
@@ -282,8 +284,9 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                               ),
                               prefixIcon: Icon(
                                 Symbols.search_rounded,
-                                size: 18,
+                                size: 20,
                                 color: colorScheme.onSurfaceVariant,
+                                weight: 900,
                               ),
                               border: InputBorder.none,
                               isDense: true,
@@ -312,16 +315,31 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                               child: M3EList(
                                 itemCount: items.length,
                                 gap: 3,
+                                border: BorderSide(
+                                  color: colorScheme.outlineVariant.withValues(
+                                    alpha: 0.1,
+                                  ),
+                                  width: 1,
+                                ),
                                 outerRadius: 16,
                                 innerRadius: 6,
+                                borderRadiusBuilder: (index, position) {
+                                  if (items[index].isSelected) {
+                                    return BorderRadius.circular(16);
+                                  }
+                                  return calculateCardRadius(
+                                    position: position,
+                                    outerRadius: 16,
+                                    innerRadius: 6,
+                                  );
+                                },
                                 colorBuilder: (index) {
                                   return items[index].isSelected
                                       ? colorScheme.primaryContainer.withValues(
-                                          alpha: 0.8,
+                                          alpha: 0.65,
                                         )
-                                      : colorScheme.surface.withValues(
-                                          alpha: 0.5,
-                                        );
+                                      : colorScheme.surfaceContainerLowest
+                                            .withValues(alpha: 0.5);
                                 },
                                 onTap: (index) {
                                   ZetaHaptics.selection();
@@ -332,8 +350,9 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                                   return M3EListItem(
                                     leading: Icon(
                                       item.icon,
-                                      size: 20,
+                                      size: 22,
                                       fill: 1.0,
+                                      weight: 900,
                                       color:
                                           item.iconColor ??
                                           (item.isSelected
@@ -344,7 +363,7 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                                     trailing: M3EButtonGroup(
                                       type: M3EButtonGroupType.connected,
                                       style: M3EButtonStyle.tonal,
-                                      size: M3EButtonSize.xs,
+                                      size: M3EButtonSize.sm,
                                       shape: M3EButtonShape.round,
                                       selectedIndex: null,
                                       onSelectedIndexChanged: (int? btnIndex) {
@@ -358,66 +377,24 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                                       },
                                       actions: [
                                         M3EButtonGroupAction(
-                                          minWidth: 22,
                                           label: Text(
                                             '${item.count}',
                                             style: textTheme.labelMedium
                                                 ?.copyWith(
                                                   fontWeight: FontWeight.w700,
-                                                  color: item.isSelected
-                                                      ? colorScheme
-                                                            .onPrimaryContainer
-                                                      : colorScheme
-                                                            .onSurfaceVariant,
+                               
                                                 ),
                                           ),
-                                          tooltip: '${item.count} tasks',
-                                          decoration:
-                                              M3EButtonDecoration.styleFrom(
-                                                backgroundColor: item.isSelected
-                                                    ? colorScheme.primary
-                                                          .withValues(
-                                                            alpha: 0.16,
-                                                          )
-                                                    : colorScheme
-                                                          .surfaceContainerHighest
-                                                          .withValues(
-                                                            alpha: 0.7,
-                                                          ),
-                                                foregroundColor: item.isSelected
-                                                    ? colorScheme
-                                                          .onPrimaryContainer
-                                                    : colorScheme
-                                                          .onSurfaceVariant,
-                                              ),
+      
                                         ),
-                                        M3EButtonGroupAction(
-                                          minWidth: 22,
+                                       const M3EButtonGroupAction(
                                           icon: Icon(
                                             Symbols.edit_rounded,
-                                            color: item.isSelected
-                                                ? colorScheme.onPrimaryContainer
-                                                : colorScheme.primary,
+                               
                                             fill: 1.0,
+                                            weight:800,
                                           ),
-                                          tooltip: 'Edit ${item.label}',
-                                          decoration:
-                                              M3EButtonDecoration.styleFrom(
-                                                backgroundColor: item.isSelected
-                                                    ? colorScheme.primary
-                                                          .withValues(
-                                                            alpha: 0.16,
-                                                          )
-                                                    : colorScheme
-                                                          .surfaceContainerHighest
-                                                          .withValues(
-                                                            alpha: 0.7,
-                                                          ),
-                                                foregroundColor: item.isSelected
-                                                    ? colorScheme
-                                                          .onPrimaryContainer
-                                                    : colorScheme.primary,
-                                              ),
+                               
                                         ),
                                       ],
                                     ),
@@ -427,27 +404,19 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                             ),
                           ),
                         const SizedBox(height: 8),
-                        M3EList(
-                          itemCount: 1,
-                          outerRadius: 16,
-                          innerRadius: 6,
-                          color: colorScheme.surface.withValues(alpha: 0.65),
-                          onTap: (_) {
+                        M3EButton.icon(
+                          onPressed: () {
                             ZetaHaptics.light();
                             _openCreateCategoryDialog();
                           },
-                          itemBuilder: (context, index) {
-                            return const M3EListItem(
-                              leading: Icon(
-                                Symbols.add_rounded,
-                                size: 20,
-                                weight: 700,
-                              ),
-                              headline: 'New Category',
-                            );
-                          },
-                        ),
-                      ],
+                          icon: const Icon(
+                            Symbols.add_rounded,
+                            size: 20,
+                            weight: 700,
+                          ),
+                          label: const Text('Add'),
+                        )
+                  ],
                     ),
                   ),
                 ),
@@ -463,12 +432,32 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final provider = widget.taskProvider;
-    final selectedCategory = provider.selectedCategory;
     final isCategoryActive = provider.isCategoryFiltered;
+    final sizeClass = ZetaWindowSizeClass.of(context);
+
+    final int visibleCategoryCount;
+    if (sizeClass.isCompact) {
+      visibleCategoryCount = 1;
+    } else if (sizeClass.isMedium) {
+      visibleCategoryCount = 2;
+    } else {
+      visibleCategoryCount = 3;
+    }
+
+    final visibleCategories = provider.categories
+        .take(visibleCategoryCount)
+        .toList();
+    final selectedInlineIndex = visibleCategories.indexWhere(
+      (c) => c.id == provider.selectedCategoryFilter,
+    );
+    final isSelectedInline = selectedInlineIndex != -1;
+    final expandIndex = visibleCategories.length + 1;
+    final showExpandLabel = isCategoryActive && !isSelectedInline;
 
     final currentSelectedIndices = <int>{
       if (!isCategoryActive) 0,
-      if (isCategoryActive || _isOpen) 1,
+      if (isSelectedInline) selectedInlineIndex + 1,
+      if (showExpandLabel || _isOpen) expandIndex,
     };
 
     return OverlayPortal(
@@ -513,31 +502,55 @@ class _TasksFilterButtonGroupState extends State<_TasksFilterButtonGroup>
                   _close();
                   provider.clearCategoryFilter();
                   widget.onFilterChanged(TaskFilter.all);
-                } else if (tappedIndex == 1) {
+                } else if (tappedIndex <= visibleCategories.length) {
+                  _close();
+                  final tappedCategory = visibleCategories[tappedIndex - 1];
+                  if (provider.selectedCategoryFilter == tappedCategory.id) {
+                    provider.clearCategoryFilter();
+                  } else {
+                    provider.setCategoryFilter(tappedCategory.id);
+                  }
+                } else if (tappedIndex == expandIndex) {
                   _toggle();
                 }
               },
               actions: [
-                M3EButtonGroupAction(label: Text('All (${widget.totalCount})')),
+                const M3EButtonGroupAction(label: Text('All')),
+                for (final category in visibleCategories)
+                  M3EButtonGroupAction(
+                    icon: provider.selectedCategoryFilter == category.id
+                        ? Icon(category.icon, size: 16, fill: 1.0, weight: 700)
+                        : null,
+                    label: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 100),
+                      child: Text(
+                        category.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
                 M3EButtonGroupAction(
                   label: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                     
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 110),
-                        child: Text(
-                          provider.selectedCategoryLabel,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                      if (showExpandLabel) ...[
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 110),
+                          child: Text(
+                            provider.selectedCategoryLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 2),
+                        const SizedBox(width: 5),
+                      ],
                       Icon(
                         _isOpen
                             ? Symbols.collapse_all_rounded
                             : Symbols.expand_all_rounded,
-                        size: 18,
+                        size: 20,
+                        weight: 900,
                       ),
                     ],
                   ),
@@ -630,7 +643,11 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
               minWidth: 42,
               label: Semantics(
                 label: 'Sort options',
-                child: const Icon(Symbols.expand_more_rounded, size: 22, weight: 900),
+                child: const Icon(
+                  Symbols.expand_more_rounded,
+                  size: 22,
+                  weight: 900,
+                ),
               ),
             ),
           ],
@@ -644,12 +661,6 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
     final anchor = renderBox != null
         ? (renderBox.localToGlobal(Offset.zero) & renderBox.size)
         : Rect.zero;
-    final isCreationSort =
-        widget.sortBy == TaskSortOption.creationDesc ||
-        widget.sortBy == TaskSortOption.creationAsc;
-    final isAlphaSort =
-        widget.sortBy == TaskSortOption.az ||
-        widget.sortBy == TaskSortOption.za;
 
     await showGlassM3EMenu<TaskSortOption>(
       context: buttonContext,
@@ -671,97 +682,25 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
           },
         ),
         const M3EMenuDivider(),
-        M3EMenuSubmenu(
-          label: 'Date Created',
+        M3EMenuSelectable(
+          value: TaskSortOption.creationDesc,
+          label: widget.taskProvider.getSortLabel(TaskSortOption.creationDesc),
           leading: const Icon(Symbols.schedule_rounded, size: 20, fill: 1.0),
-          badge: isCreationSort
-              ? Text(
-                  widget.taskProvider.getSortLabel(widget.sortBy),
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: widget.colorScheme.secondary,
-                  ),
-                )
-              : null,
-          children: [
-            M3EMenuSelectable(
-              value: TaskSortOption.creationDesc,
-              label: widget.taskProvider.getSortLabel(
-                TaskSortOption.creationDesc,
-              ),
-              leading: const Icon(
-                Symbols.schedule_rounded,
-                size: 20,
-                fill: 1.0,
-              ),
-              selected: widget.sortBy == TaskSortOption.creationDesc,
-              onPressed: () {
-                ZetaHaptics.selection();
-                widget.onSortChanged(TaskSortOption.creationDesc);
-              },
-            ),
-            M3EMenuSelectable(
-              value: TaskSortOption.creationAsc,
-              label: widget.taskProvider.getSortLabel(
-                TaskSortOption.creationAsc,
-              ),
-              leading: const Icon(Symbols.history_rounded, size: 20, fill: 1.0),
-              selected: widget.sortBy == TaskSortOption.creationAsc,
-              onPressed: () {
-                ZetaHaptics.selection();
-                widget.onSortChanged(TaskSortOption.creationAsc);
-              },
-            ),
-          ],
+          selected: widget.sortBy == TaskSortOption.creationDesc,
+          onPressed: () {
+            ZetaHaptics.selection();
+            widget.onSortChanged(TaskSortOption.creationDesc);
+          },
         ),
-        M3EMenuSubmenu(
-          label: 'Alphabetical',
-          leading: const Icon(
-            Symbols.sort_by_alpha_rounded,
-            size: 20,
-            fill: 1.0,
-          ),
-          badge: isAlphaSort
-              ? Text(
-                  widget.taskProvider.getSortLabel(widget.sortBy),
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: widget.colorScheme.secondary,
-                  ),
-                )
-              : null,
-          children: [
-            M3EMenuSelectable(
-              value: TaskSortOption.az,
-              label: widget.taskProvider.getSortLabel(TaskSortOption.az),
-              leading: const Icon(
-                Symbols.arrow_downward_rounded,
-                size: 20,
-                fill: 1.0,
-              ),
-              selected: widget.sortBy == TaskSortOption.az,
-              onPressed: () {
-                ZetaHaptics.selection();
-                widget.onSortChanged(TaskSortOption.az);
-              },
-            ),
-            M3EMenuSelectable(
-              value: TaskSortOption.za,
-              label: widget.taskProvider.getSortLabel(TaskSortOption.za),
-              leading: const Icon(
-                Symbols.arrow_upward_rounded,
-                size: 20,
-                fill: 1.0,
-              ),
-              selected: widget.sortBy == TaskSortOption.za,
-              onPressed: () {
-                ZetaHaptics.selection();
-                widget.onSortChanged(TaskSortOption.za);
-              },
-            ),
-          ],
+        M3EMenuSelectable(
+          value: TaskSortOption.creationAsc,
+          label: widget.taskProvider.getSortLabel(TaskSortOption.creationAsc),
+          leading: const Icon(Symbols.history_rounded, size: 20, fill: 1.0),
+          selected: widget.sortBy == TaskSortOption.creationAsc,
+          onPressed: () {
+            ZetaHaptics.selection();
+            widget.onSortChanged(TaskSortOption.creationAsc);
+          },
         ),
       ],
     );

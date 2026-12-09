@@ -179,6 +179,53 @@ class _TasksPageState extends State<TasksPage> {
     final pendingWithoutDue = pending
         .where((t) => t.dueDate == null || t.dueDate!.trim().isEmpty)
         .toList();
+    final List<({String title, String key, List<Task> tasks})> pendingSections;
+    if (taskProvider.sortBy == TaskSortOption.dueDate) {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final tomorrow = today.add(const Duration(days: 1));
+
+      final overdueTasks = <Task>[];
+      final todayTasks = <Task>[];
+      final tomorrowTasks = <Task>[];
+      final scheduledTasks = <Task>[];
+
+      for (final task in pendingWithDueDate) {
+        final parsed = task.parsedDueDate;
+        final dueDay = parsed != null
+            ? DateTime(parsed.year, parsed.month, parsed.day)
+            : null;
+        if (dueDay != null && dueDay.isBefore(today)) {
+          overdueTasks.add(task);
+        } else if (dueDay == today) {
+          todayTasks.add(task);
+        } else if (dueDay == tomorrow) {
+          tomorrowTasks.add(task);
+        } else {
+          scheduledTasks.add(task);
+        }
+      }
+
+      pendingSections = [
+        if (overdueTasks.isNotEmpty)
+          (title: 'Overdue', key: 'all_overdue_tasks_list', tasks: overdueTasks),
+        if (todayTasks.isNotEmpty)
+          (title: 'Today', key: 'all_today_tasks_list', tasks: todayTasks),
+        if (tomorrowTasks.isNotEmpty)
+          (title: 'Tomorrow', key: 'all_tomorrow_tasks_list', tasks: tomorrowTasks),
+        if (scheduledTasks.isNotEmpty)
+          (title: 'Scheduled', key: 'all_due_tasks_list', tasks: scheduledTasks),
+        if (pendingWithoutDue.isNotEmpty)
+          (title: 'Unscheduled', key: 'all_no_due_tasks_list', tasks: pendingWithoutDue),
+      ];
+    } else {
+      pendingSections = [
+        if (pendingWithDueDate.isNotEmpty)
+          (title: 'Scheduled', key: 'all_due_tasks_list', tasks: pendingWithDueDate),
+        if (pendingWithoutDue.isNotEmpty)
+          (title: 'Unscheduled', key: 'all_no_due_tasks_list', tasks: pendingWithoutDue),
+      ];
+    }
     final completed = taskProvider.completedTasks;
     final filter = taskProvider.filter;
     final isSearching = taskProvider.searchQuery.isNotEmpty;
@@ -283,38 +330,22 @@ class _TasksPageState extends State<TasksPage> {
                           ),
                         )
                       else ...[
-                        if (pendingWithDueDate.isNotEmpty) ...[
-                          const SliverToBoxAdapter(
-                            child: Padding(
-                              padding: EdgeInsets.only(bottom: 12),
-                              child: SettingsSectionHeading('Scheduled'),
-                            ),
-                          ),
-                          SliverToBoxAdapter(
-                            child: TasksDismissibleList(
-                              key: const ValueKey('all_due_tasks_list'),
-                              tasks: pendingWithDueDate,
-                              provider: taskProvider,
-                              onContextMenu: _showContextMenu,
-                            ),
-                          ),
-                        ],
-                        if (pendingWithoutDue.isNotEmpty) ...[
+                        for (int i = 0; i < pendingSections.length; i++) ...[
                           SliverToBoxAdapter(
                             child: Padding(
                               padding: EdgeInsets.only(
-                                top: pendingWithDueDate.isNotEmpty ? 24 : 0,
+                                top: i > 0 ? 24 : 0,
                                 bottom: 12,
                               ),
-                              child: const SettingsSectionHeading(
-                                'Unscheduled',
+                              child: SettingsSectionHeading(
+                                pendingSections[i].title,
                               ),
                             ),
                           ),
                           SliverToBoxAdapter(
                             child: TasksDismissibleList(
-                              key: const ValueKey('all_no_due_tasks_list'),
-                              tasks: pendingWithoutDue,
+                              key: ValueKey(pendingSections[i].key),
+                              tasks: pendingSections[i].tasks,
                               provider: taskProvider,
                               onContextMenu: _showContextMenu,
                             ),
