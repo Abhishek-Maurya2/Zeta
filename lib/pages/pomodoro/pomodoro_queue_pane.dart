@@ -12,8 +12,13 @@ import 'components/pomodoro_queue_item_tile.dart';
 
 class PomodoroQueuePane extends StatelessWidget {
   final bool isSplitPane;
+  final double topInset;
 
-  const PomodoroQueuePane({super.key, this.isSplitPane = false});
+  const PomodoroQueuePane({
+    super.key,
+    this.isSplitPane = false,
+    this.topInset = 0.0,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +35,7 @@ class PomodoroQueuePane extends StatelessWidget {
       padding: EdgeInsets.only(
         left: isSplitPane ? 20 : 16,
         right: isSplitPane ? 20 : 16,
-        top: 16,
+        top: 16 + topInset,
         bottom: 80,
       ),
       child: Column(

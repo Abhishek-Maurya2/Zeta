@@ -12,8 +12,13 @@ import 'components/pomodoro_timer_controls.dart';
 
 class PomodoroTimerPane extends StatelessWidget {
   final VoidCallback? onToggleAod;
+  final double topInset;
 
-  const PomodoroTimerPane({super.key, this.onToggleAod});
+  const PomodoroTimerPane({
+    super.key,
+    this.onToggleAod,
+    this.topInset = 0.0,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +31,7 @@ class PomodoroTimerPane extends StatelessWidget {
     final sizeClass = ZetaWindowSizeClass.of(context);
     final isCompact = sizeClass.isCompact;
     final bottomPadding = isCompact ? 95.0 : 25.0;
-    const topPadding = 8.0;
+    final topPadding = 8.0 + topInset;
 
     Widget buildHeader() {
       return Row(

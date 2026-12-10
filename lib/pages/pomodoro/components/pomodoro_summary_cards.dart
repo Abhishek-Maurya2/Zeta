@@ -250,14 +250,44 @@ class PomodoroSummaryCards extends StatelessWidget {
 
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
+    // Range-aware average for the first card (replaces redundant Total Focus)
+    final String avgLabel;
+    final int avgMinutes;
+    switch (range) {
+      case ChartRange.day:
+        avgLabel = 'Avg / session';
+        avgMinutes = totalSessionsCount > 0
+            ? (totalFocusMinutes / totalSessionsCount).round()
+            : 0;
+      case ChartRange.week:
+        avgLabel = 'Daily avg';
+        avgMinutes = (totalFocusMinutes / 7).round();
+      case ChartRange.month:
+        avgLabel = 'Daily avg';
+        final now = DateTime.now();
+        final daysInMonth = offset == 0
+            ? now.day
+            : DateTime(now.year, now.month + offset + 1, 0).day;
+        avgMinutes = daysInMonth > 0
+            ? (totalFocusMinutes / daysInMonth).round()
+            : 0;
+      case ChartRange.year:
+        avgLabel = 'Monthly avg';
+        final now = DateTime.now();
+        final monthsCount = offset == 0 ? now.month : 12;
+        avgMinutes = monthsCount > 0
+            ? (totalFocusMinutes / monthsCount).round()
+            : 0;
+    }
+
     final totalFocusCard = _buildSummaryCard(
       context: context,
       backgroundColor: colorScheme.primaryContainer,
       foregroundColor: colorScheme.onPrimaryContainer,
       shapeKind: M3EShapeKind.cookie4Sided,
       icon: Icons.timer_rounded,
-      value: formatDuration(totalFocusMinutes),
-      label: 'Total Focus',
+      value: formatDuration(avgMinutes),
+      label: avgLabel,
     );
 
     final sessionsDoneCard = _buildSummaryCard(

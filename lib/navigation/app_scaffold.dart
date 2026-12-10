@@ -158,7 +158,8 @@ class _AppScaffoldState extends State<AppScaffold>
     final showTopAppBar = (!isCompact ||
         (nav.activePage != PageId.settings &&
             nav.activePage != PageId.bin &&
-            nav.activePage != PageId.space));
+            nav.activePage != PageId.space &&
+            nav.activePage != PageId.pomodoro));
     final topBarHeight = showTopAppBar ? (isCompact ? 56.0 : 64.0) : 0.0;
     _updateBodyTopOffset(
       _lastScrollPixels,
@@ -600,12 +601,13 @@ class _AppScaffoldState extends State<AppScaffold>
 
     // Top app bar visibility
     // Visible on tablet & desktop (width >= 600dp, where navigation rail is active).
-    // On compact screens (< 600dp), Settings, Bin, and Space provide their own dedicated top header with back navigation.
+    // On compact screens (< 600dp), Settings, Bin, Space, and Pomodoro provide their own dedicated top header/tabs.
     final showTopAppBar =
         (!isCompact ||
         (navProvider.activePage != PageId.settings &&
             navProvider.activePage != PageId.bin &&
-            navProvider.activePage != PageId.space));
+            navProvider.activePage != PageId.space &&
+            navProvider.activePage != PageId.pomodoro));
 
     final isDark = context.theme.brightness == Brightness.dark;
     final colorScheme = context.colorScheme;
@@ -652,7 +654,11 @@ class _AppScaffoldState extends State<AppScaffold>
         if (didPop) return;
 
         // Let root dialogs and sheets consume back before page state changes.
-        if (Navigator.of(context, rootNavigator: true).canPop()) return;
+        final rootNavigator = Navigator.of(context, rootNavigator: true);
+        if (rootNavigator.canPop()) {
+          await rootNavigator.maybePop();
+          return;
+        }
 
         // 0. If task edit split side pane is open, close it first
         if (isEditPaneOpen) {

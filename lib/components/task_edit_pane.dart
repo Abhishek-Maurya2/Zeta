@@ -17,8 +17,10 @@ import '../services/cross_device_service.dart';
 import '../utils/task_date_formatter.dart';
 import '../utils/haptics.dart';
 import '../theme/breakpoints.dart';
+import '../theme/motion_tokens.dart';
 import 'category_picker_dialog.dart';
 import 'glass_sheet.dart';
+import 'm3e_interactive_surface.dart';
 import 'tonal_surface.dart';
 import 'zeta_timepicker.dart';
 
@@ -49,7 +51,7 @@ class TaskEditPane {
         useSafeArea: true,
         backgroundColor: Colors.transparent,
         elevation: 0,
-        barrierColor: Colors.black.withValues(alpha: 0.05),
+        barrierColor: Colors.black.withValues(alpha: 0.15),
         builder: (ctx) {
           final colorScheme = Theme.of(ctx).colorScheme;
           final viewInsets = MediaQuery.of(ctx).viewInsets;
@@ -63,21 +65,17 @@ class TaskEditPane {
               child: GlassSheet(
                 maxHeightFactor: 0.90,
                 avoidKeyboard: false,
-                showBorder: false,
-                surfaceColor: colorScheme.tertiaryContainer.withValues(
-                  alpha: 0.45,
-                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Center(
                       child: Container(
-                        margin: const EdgeInsets.symmetric(vertical: 12),
+                        margin: const EdgeInsets.only(top: 12, bottom: 6),
                         width: 36,
                         height: 4,
                         decoration: BoxDecoration(
-                          color: colorScheme.onSurfaceVariant.withValues(
-                            alpha: 0.40,
+                          color: colorScheme.outlineVariant.withValues(
+                            alpha: 0.60,
                           ),
                           borderRadius: BorderRadius.circular(2),
                         ),
@@ -178,7 +176,6 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
   bool _isFetchingAttachmentTitle = false;
 
   bool get isEditing => widget.task != null;
-  bool get _hasDueDateOrTime => _dueDate != null || _hasTime;
   bool get _showDescription =>
       _showDescriptionSection || _descController.text.trim().isNotEmpty;
   bool get _showSubtasks => _showSubtaskSection || _subtasks.isNotEmpty;
@@ -705,24 +702,6 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
                 ));
   }
 
-  Widget _buildGlassChip({
-    required Widget child,
-    required bool isCompact,
-    required ColorScheme colorScheme,
-    bool selected = false,
-    double borderRadius = 8.0,
-  }) {
-    if (!isCompact) return child;
-    final radius = BorderRadius.circular(borderRadius);
-    return TonalSurface(
-      borderRadius: radius,
-      color: selected
-          ? colorScheme.primary.withValues(alpha: 0.12)
-          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.20),
-      child: child,
-    );
-  }
-
   Widget _buildSubtaskInput({
     required BuildContext context,
     required bool isCompact,
@@ -1014,27 +993,29 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final isCompact = ZetaWindowSizeClass.of(context).isCompact;
+    final selectedCategory = context.select<TaskProvider, TaskCategory?>(
+      (p) => p.getCategoryById(_categoryId),
+    );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
-      child: Stack(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: Column(
+        mainAxisSize: isCompact ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            mainAxisSize: isCompact ? MainAxisSize.min : MainAxisSize.max,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // ─── Scrollable Fields (Scrollbar Hidden) ───
-              Flexible(
-                fit: isCompact ? FlexFit.loose : FlexFit.tight,
-                child: ScrollConfiguration(
-                  behavior: ScrollConfiguration.of(context)
-                      .copyWith(scrollbars: false),
-                  child: SingleChildScrollView(
-                    primary: false,
-                    padding: const EdgeInsets.only(bottom: 80),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+          // ─── Scrollable Fields (Scrollbar Hidden) ───
+          Flexible(
+            fit: isCompact ? FlexFit.loose : FlexFit.tight,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: false),
+              child: SingleChildScrollView(
+                primary: false,
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
@@ -1098,165 +1079,200 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
 
                         // ─── 2. Notes / Description Section (Below Title) ───
                         if (_showDescription) ...[
-                          const SizedBox(height: 16),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsets.only(top: 3),
-                                child: Icon(
-                                  Icons.notes_rounded,
-                                  size: 20,
-                                  color: colorScheme.tertiary,
+                          const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.surfaceContainerLowest
+                                  .withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: colorScheme.outlineVariant.withValues(
+                                  alpha: 0.14,
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: TextField(
-                                  controller: _descController,
-                                  focusNode: _descFocusNode,
-                                  maxLines: 4,
-                                  minLines: 1,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    color: colorScheme.onSurface,
-                                  ),
-                                  decoration: InputDecoration(
-                                    isDense: true,
-                                    hintText: 'Add details or notes...',
-                                    hintStyle: Theme.of(context)
-                                        .textTheme
-                                        .displayMedium
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 15,
-                                          color: colorScheme.onSurfaceVariant
-                                              .withAlpha(150),
-                                        ),
-                                    border: InputBorder.none,
-                                    enabledBorder: InputBorder.none,
-                                    focusedBorder: InputBorder.none,
-                                    contentPadding: EdgeInsets.zero,
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: Icon(
+                                    Icons.notes_rounded,
+                                    size: 18,
+                                    color: colorScheme.primary,
                                   ),
                                 ),
-                              ),
-                              ValueListenableBuilder<TextEditingValue>(
-                                valueListenable: _descController,
-                                builder: (context, val, _) {
-                                  if (val.text.trim().isNotEmpty) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return M3EIconButton(
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 16,
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _descController,
+                                    focusNode: _descFocusNode,
+                                    maxLines: 4,
+                                    minLines: 1,
+                                    style: TextStyle(
+                                      fontSize: 15,
+                                      color: colorScheme.onSurface,
                                     ),
-                                    size: M3EIconButtonSize.xs,
-                                    variant: M3EIconButtonVariant.standard,
-                                    tooltip: 'Hide notes',
-                                    onPressed: () {
-                                      setState(() {
-                                        _showDescriptionSection = false;
-                                      });
-                                    },
-                                  );
-                                },
-                              ),
-                            ],
+                                    decoration: InputDecoration(
+                                      isDense: true,
+                                      hintText: 'Add details or notes...',
+                                      hintStyle: Theme.of(context)
+                                          .textTheme
+                                          .displayMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w500,
+                                            fontSize: 15,
+                                            color: colorScheme.onSurfaceVariant
+                                                .withAlpha(150),
+                                          ),
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      contentPadding: EdgeInsets.zero,
+                                    ),
+                                  ),
+                                ),
+                                ValueListenableBuilder<TextEditingValue>(
+                                  valueListenable: _descController,
+                                  builder: (context, val, _) {
+                                    if (val.text.trim().isNotEmpty) {
+                                      return const SizedBox.shrink();
+                                    }
+                                    return M3EIconButton(
+                                      icon: const Icon(
+                                        Icons.close_rounded,
+                                        size: 16,
+                                      ),
+                                      size: M3EIconButtonSize.xs,
+                                      variant: M3EIconButtonVariant.standard,
+                                      tooltip: 'Hide notes',
+                                      onPressed: () {
+                                        setState(() {
+                                          _showDescriptionSection = false;
+                                        });
+                                      },
+                                    );
+                                  },
+                                ),
+                              ],
+                            ),
                           ),
                         ],
 
                         const SizedBox(height: 18),
 
-                        // ─── 3. Actions Button Group (Below Description) ───
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Builder(
-                              builder: (groupContext) {
-                                return M3EButtonGroup(
-                                  type: M3EButtonGroupType.standard,
-                                  shape: M3EButtonShape.round,
-                                  size: M3EButtonSize.md,
-                                  spacing: 6,
-                                  expandedRatio: 0.2,
-                                  neighborSquish: true,
-                                  selectedIndex: null,
-                                  onSelectedIndexChanged: (int? index) {
-                                    if (index == null) return;
-                                    ZetaHaptics.medium();
-                                    switch (index) {
-                                      case 0:
-                                        _handleDescriptionAction();
-                                      case 1:
-                                        _handleSubtaskAction();
-                                      case 2:
-                                        _pickDate();
-                                      case 3:
-                                        _pickTime();
-                                      case 4:
-                                        _pickCategory(
-                                          groupContext,
-                                          alignTrailing: true,
-                                        );
-                                      case 5:
-                                        _handleAttachmentAction();
-                                    }
-                                  },
-                                  actions: [
-                                    for (final action in [
-                                      (
-                                        icon: Icons.notes_rounded,
-                                        tooltip: 'Add notes',
-                                        isActive: _showDescription,
-                                      ),
-                                      (
-                                        icon: Icons.checklist_rounded,
-                                        tooltip: null,
-                                        isActive: _showSubtasks,
-                                      ),
-                                      (
-                                        icon: Icons.calendar_month_rounded,
-                                        tooltip: null,
-                                        isActive: _dueDate != null,
-                                      ),
-                                      (
-                                        icon: Icons.schedule_rounded,
-                                        tooltip: null,
-                                        isActive: _hasTime,
-                                      ),
-                                      (
-                                        icon: Symbols.label_rounded,
-                                        tooltip: 'Category',
-                                        isActive: _categoryId != null,
-                                      ),
-                                      (
-                                        icon: Icons.attach_file_rounded,
-                                        tooltip: null,
-                                        isActive: _showAttachments,
-                                      ),
-                                    ])
-                                      M3EButtonGroupAction(
-                                        minWidth: 65,
-                                        icon: Icon(action.icon, size: 22),
-                                        tooltip: action.tooltip,
-                                        decoration: M3EButtonDecoration.styleFrom(
-                                          backgroundColor: action.isActive
-                                              ? colorScheme.tertiary
-                                              : colorScheme
-                                                    .surfaceContainerLowest
-                                                    .withValues(alpha: 0.5),
-                                          foregroundColor: action.isActive
-                                              ? colorScheme.tertiaryContainer
-                                              : colorScheme.onTertiaryContainer,
-                                        ),
-                                      ),
+                        // ─── 3. Actions Row (Below Description) ───
+                        Builder(
+                          builder: (groupContext) {
+                            final items = [
+                              _TaskActionPill(
+                                icon: Icons.notes_rounded,
+                                tooltip: 'Add notes',
+                                isActive: _showDescription,
+                                onTap: () {
+                                  ZetaHaptics.medium();
+                                  _handleDescriptionAction();
+                                },
+                              ),
+                              _TaskActionPill(
+                                icon: Icons.checklist_rounded,
+                                tooltip: 'Subtasks',
+                                isActive: _showSubtasks,
+                                onTap: () {
+                                  ZetaHaptics.medium();
+                                  _handleSubtaskAction();
+                                },
+                              ),
+                              _TaskActionPill(
+                                icon: Icons.calendar_month_rounded,
+                                tooltip: 'Due date',
+                                isActive: _dueDate != null,
+                                activeLabel: _dueDate,
+                                onTap: () {
+                                  ZetaHaptics.medium();
+                                  if (_dueDate != null) {
+                                    setState(() {
+                                      _dueDate = null;
+                                      _syncDraft();
+                                    });
+                                  } else {
+                                    _pickDate();
+                                  }
+                                },
+                              ),
+                              _TaskActionPill(
+                                icon: Icons.schedule_rounded,
+                                tooltip: 'Due time',
+                                isActive: _hasTime,
+                                activeLabel:
+                                    _hasTime ? (_dueTime ?? 'Time') : null,
+                                onTap: () {
+                                  ZetaHaptics.medium();
+                                  if (_hasTime) {
+                                    setState(() {
+                                      _hasTime = false;
+                                      _dueTime = null;
+                                      _syncDraft();
+                                    });
+                                  } else {
+                                    _pickTime();
+                                  }
+                                },
+                              ),
+                              _TaskActionPill(
+                                icon:
+                                    selectedCategory?.icon ??
+                                    Symbols.label_rounded,
+                                tooltip: 'Category',
+                                isActive: selectedCategory != null,
+                                activeLabel: selectedCategory?.name,
+                                fillIcon: selectedCategory != null,
+                                onTap: () {
+                                  ZetaHaptics.medium();
+                                  if (_categoryId != null) {
+                                    setState(() {
+                                      _categoryId = null;
+                                      _syncDraft();
+                                    });
+                                  } else {
+                                    _pickCategory(
+                                      groupContext,
+                                      alignTrailing: true,
+                                    );
+                                  }
+                                },
+                              ),
+                              _TaskActionPill(
+                                icon: Icons.attach_file_rounded,
+                                tooltip: 'Attachment',
+                                isActive: _showAttachments,
+                                onTap: () {
+                                  ZetaHaptics.medium();
+                                  _handleAttachmentAction();
+                                },
+                              ),
+                            ];
+
+                            return Align(
+                              alignment: Alignment.centerLeft,
+                              child: SingleChildScrollView(
+                                scrollDirection: Axis.horizontal,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (int i = 0; i < items.length; i++) ...[
+                                      if (i > 0) const SizedBox(width: 6),
+                                      items[i],
+                                    ],
                                   ],
-                                );
-                              },
-                            ),
-                          ),
+                                ),
+                              ),
+                            );
+                          },
                         ),
 
                         // ─── 4. Attachments Section (Inline - Full Width) ───
@@ -1430,146 +1446,7 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
                           ),
                         ],
 
-                        // ─── 5. Due Date & Time Section (Visible if set) ───
-                        if (_hasDueDateOrTime) ...[
-                          const SizedBox(height: 20),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.event_outlined,
-                                size: 20,
-                                color: colorScheme.tertiary,
-                              ),
-                              const SizedBox(width: 12),
-                              Text(
-                                'Due Date & Time',
-                                style: context.textTheme.displayMedium
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 15,
-                                      color: colorScheme.tertiary,
-                                    ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              if (_dueDate != null)
-                                _buildGlassChip(
-                                  isCompact: isCompact,
-                                  colorScheme: colorScheme,
-                                  selected: true,
-                                  child: M3EChip(
-                                    type: M3EChipType.filter,
-                                    label: _dueDate!,
-                                    leading: const Icon(
-                                      Icons.edit_calendar_rounded,
-                                      size: 16,
-                                    ),
-                                    selected: true,
-                                    onPressed: _pickDate,
-                                    onDeleted: () => setState(() {
-                                      _dueDate = null;
-                                      _syncDraft();
-                                    }),
-                                  ),
-                                ),
-                              if (_hasTime)
-                                _buildGlassChip(
-                                  isCompact: isCompact,
-                                  colorScheme: colorScheme,
-                                  selected: true,
-                                  child: M3EChip(
-                                    type: M3EChipType.filter,
-                                    label: _dueTime ?? 'Time',
-                                    leading: Icon(
-                                      Icons.schedule_rounded,
-                                      size: 16,
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                                    selected: true,
-                                    onPressed: _pickTime,
-                                    onDeleted: () => setState(() {
-                                      _hasTime = false;
-                                      _dueTime = null;
-                                      _syncDraft();
-                                    }),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-
-                        // ─── 5b. Category Section ─────────────────────────────
-                        Builder(
-                          builder: (context) {
-                            final selectedCategory =
-                                context.select<TaskProvider, TaskCategory?>(
-                                  (p) => p.getCategoryById(_categoryId),
-                                );
-                            if (selectedCategory == null) {
-                              return const SizedBox.shrink();
-                            }
-                            return Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const SizedBox(height: 20),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Symbols.label_rounded,
-                                      size: 20,
-                                      color: colorScheme.tertiary,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Text(
-                                      'Category',
-                                      style: context.textTheme.displayMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 15,
-                                            color: colorScheme.tertiary,
-                                          ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                Builder(
-                                  builder: (chipContext) {
-                                    return _buildGlassChip(
-                                      isCompact: isCompact,
-                                      colorScheme: colorScheme,
-                                      selected: true,
-                                      child: M3EChip(
-                                        type: M3EChipType.filter,
-                                        label: selectedCategory.name,
-                                        leading: Icon(
-                                          selectedCategory.icon,
-                                          size: 16,
-                                          fill: 1,
-                                          color: selectedCategory.color,
-                                        ),
-                                        selected: true,
-                                        onPressed: () =>
-                                            _pickCategory(chipContext),
-                                        onDeleted: () => setState(() {
-                                          _categoryId = null;
-                                          _syncDraft();
-                                        }),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            );
-                          },
-                        ),
-
-                        // ─── 6. Subtasks Section (Visible when requested or not empty) ───
+                        // ─── 5. Subtasks Section (Visible when requested or not empty) ───
                         if (_showSubtasks) ...[
                           const SizedBox(height: 20),
                           Row(
@@ -1614,19 +1491,14 @@ class TaskEditFormContentState extends State<TaskEditFormContent> {
                           ),
                         ],
 
-                        const SizedBox(height: 20),
                       ],
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
           // ─── Footer Buttons ───
-          Positioned(
-            bottom: 5,
-            left: 0,
-            right: 0,
+          Padding(
+            padding: const EdgeInsets.only(top: 8, bottom: 12),
             child: Wrap(
               alignment: WrapAlignment.end,
               crossAxisAlignment: WrapCrossAlignment.center,
@@ -1822,5 +1694,90 @@ class AttachmentChip extends StatelessWidget {
       color: colorScheme.surfaceContainerHigh,
       child: chipWidget,
     );
+  }
+}
+
+class _TaskActionPill extends StatelessWidget {
+  final IconData icon;
+  final String? tooltip;
+  final bool isActive;
+  final String? activeLabel;
+  final bool fillIcon;
+  final VoidCallback onTap;
+
+  const _TaskActionPill({
+    required this.icon,
+    this.tooltip,
+    required this.isActive,
+    this.activeLabel,
+    this.fillIcon = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final bgColor = isActive
+        ? colorScheme.tertiary
+        : colorScheme.surfaceContainerLowest.withValues(alpha: 0.5);
+    final fgColor = isActive
+        ? colorScheme.tertiaryContainer
+        : colorScheme.onTertiaryContainer;
+    final borderRadius = BorderRadius.circular(isActive ? 16 : 28);
+
+    final content = M3EInteractiveSurface(
+      onTap: onTap,
+      pressedScale: 0.95,
+      borderRadius: borderRadius,
+      pressedBorderRadius: BorderRadius.circular(12),
+      semanticLabel: activeLabel ?? tooltip,
+      child: AnimatedContainer(
+        duration: M3MotionDuration.short4,
+        curve: M3MotionEasing.emphasizedDecelerate,
+        constraints: const BoxConstraints(minWidth: 70, minHeight: 54),
+        padding: EdgeInsets.symmetric(
+          horizontal: activeLabel != null ? 16 : 14,
+          vertical: 8,
+        ),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: borderRadius,
+        ),
+        child: activeLabel == null
+            ? Icon(
+                icon,
+                size: 22,
+                color: fgColor,
+                fill: fillIcon ? 1 : null,
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: fgColor,
+                    fill: fillIcon ? 1 : null,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    activeLabel!,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      height: 1.15,
+                      color: fgColor,
+                    ),
+                  ),
+                ],
+              ),
+      ),
+    );
+
+    if (tooltip == null) return content;
+    return Tooltip(message: tooltip!, child: content);
   }
 }

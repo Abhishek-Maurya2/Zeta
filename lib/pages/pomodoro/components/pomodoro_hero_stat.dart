@@ -69,8 +69,8 @@ class PomodoroHeroStat extends StatelessWidget {
               e.completedAt <= endMs,
         );
         final totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
-        minutesToDisplay = (totalPeriodMinutes / 7).round();
-        subtitle = '/ day';
+        minutesToDisplay = totalPeriodMinutes;
+        subtitle = 'focus in last 7 days';
 
         int maxDayMins = 0;
         for (int i = 0; i < 7; i++) {
@@ -112,8 +112,8 @@ class PomodoroHeroStat extends StatelessWidget {
               e.mode == PomodoroMode.focus;
         });
         final totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
-        minutesToDisplay = (totalPeriodMinutes / 7).round();
-        subtitle = '/ day';
+        minutesToDisplay = totalPeriodMinutes;
+        subtitle = 'focus that week';
 
         int maxDayMins = 0;
         for (int i = 0; i < 7; i++) {
@@ -161,8 +161,8 @@ class PomodoroHeroStat extends StatelessWidget {
               e.completedAt <= endMs,
         );
         final totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
-        minutesToDisplay = (totalPeriodMinutes / 28).round();
-        subtitle = '/ day';
+        minutesToDisplay = totalPeriodMinutes;
+        subtitle = 'focus this month';
       } else {
         final target = DateTime(now.year, now.month + offset, 1);
         final lastDay = DateTime(target.year, target.month + 1, 0).day;
@@ -173,8 +173,8 @@ class PomodoroHeroStat extends StatelessWidget {
               e.mode == PomodoroMode.focus;
         });
         final totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
-        minutesToDisplay = (totalPeriodMinutes / lastDay).round();
-        subtitle = '/ day';
+        minutesToDisplay = totalPeriodMinutes;
+        subtitle = 'focus in ${monthName(target.month)}';
       }
     } else if (range == ChartRange.year) {
       if (offset == 0) {
@@ -199,8 +199,8 @@ class PomodoroHeroStat extends StatelessWidget {
           return !d.isBefore(startMonth) && !d.isAfter(endMonth);
         });
         final totalPeriodMinutes = entries.fold<int>(0, (sum, e) => sum + e.minutes);
-        minutesToDisplay = (totalPeriodMinutes / 365).round();
-        subtitle = '/ day';
+        minutesToDisplay = totalPeriodMinutes;
+        subtitle = 'focus this year';
       } else {
         final targetYear = now.year + offset;
         final entries = sessionLog.where((e) {
@@ -215,8 +215,8 @@ class PomodoroHeroStat extends StatelessWidget {
               31,
             ).difference(DateTime(targetYear, 1, 1)).inDays +
             1);
-        minutesToDisplay = (totalPeriodMinutes / daysCount).round();
-        subtitle = '/ day';
+        minutesToDisplay = totalPeriodMinutes;
+        subtitle = 'focus in $targetYear';
       }
     }
 

@@ -70,16 +70,28 @@ class CompletionRateCard extends StatelessWidget {
     final regularCompletedToday = workloadResult.completedToday;
     final workloadTasks = workloadResult.tasks;
 
-    final totalAssignedToday = regularWorkload;
-    final totalCompletedToday = regularCompletedToday;
+    int totalSubtasks = 0;
+    int completedSubtasks = 0;
+    for (final entry in workloadTasks) {
+      final task = entry.task;
+      if (task.subtasks.isNotEmpty) {
+        totalSubtasks += task.subtasks.length;
+        completedSubtasks += entry.isCompleted
+            ? task.subtasks.length
+            : task.subtasks.where((s) => s.completed).length;
+      }
+    }
+
+    final totalAssignedToday = regularWorkload + totalSubtasks;
+    final totalCompletedToday = regularCompletedToday + completedSubtasks;
 
     final calculatedRate = totalAssignedToday > 0
         ? ((totalCompletedToday / totalAssignedToday) * 100).round()
         : 0;
 
     final displayRate = calculatedRate;
-    final displayCompleted = totalCompletedToday;
-    final displayTotal = totalAssignedToday;
+    final displayCompleted = regularCompletedToday;
+    final displayTotal = regularWorkload;
 
     // ─── 2. Calculate Telemetry for Metric Capsules ──────────────
     // A) Focus Time Today (Pomodoro) — Goal Reached
@@ -290,8 +302,8 @@ class MetricDonutRingGauge extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final size = math.min(constraints.maxWidth, constraints.maxHeight);
-        final strokeWidth = (size * 0.16).clamp(12.0, 26.0);
+        final size = math.min(constraints.maxWidth, constraints.maxHeight) * 0.88;
+        final strokeWidth = (size * 0.11).clamp(8.0, 16.0);
 
         return Stack(
           alignment: Alignment.center,
@@ -365,32 +377,45 @@ class _RingProgressPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
     final radius = (size.width - strokeWidth) / 2;
-    const startAngle = -math.pi / 2;
+    final rect = Rect.fromCircle(center: center, radius: radius);
 
-    // Full Circular Track
+    // 270° open-bottom gauge arc (135° bottom-left -> 45° bottom-right)
+    const startAngle = 3 * math.pi / 4;
+    const totalSweep = 1.5 * math.pi;
+    final clampedRatio = progressRatio.clamp(0.0, 1.0);
+
     final trackPaint = Paint()
       ..color = trackColor
       ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth;
-    canvas.drawCircle(center, radius, trackPaint);
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
 
-    // Active Progress Arc
-    if (progressRatio > 0.0) {
-      final sweepAngle = 2 * math.pi * progressRatio.clamp(0.0, 1.0);
-      final progressPaint = Paint()
-        ..color = primaryColor
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = strokeWidth
-        ..strokeCap = StrokeCap.round;
+    final progressPaint = Paint()
+      ..color = primaryColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round;
 
-      canvas.drawArc(
-        Rect.fromCircle(center: center, radius: radius),
-        startAngle,
-        sweepAngle,
-        false,
-        progressPaint,
-      );
+    if (clampedRatio <= 0.0) {
+      canvas.drawArc(rect, startAngle, totalSweep, false, trackPaint);
+      return;
     }
+
+    if (clampedRatio >= 1.0) {
+      canvas.drawArc(rect, startAngle, totalSweep, false, progressPaint);
+      return;
+    }
+
+    final activeSweep = totalSweep * clampedRatio;
+    // Small angular gap between the active arc and the remaining track
+    final gapAngle = radius > 0 ? (strokeWidth * 1.35) / radius : 0.0;
+    final remainingStart = startAngle + activeSweep + gapAngle;
+    final remainingSweep = totalSweep - activeSweep - gapAngle;
+
+    if (remainingSweep > 0.0) {
+      canvas.drawArc(rect, remainingStart, remainingSweep, false, trackPaint);
+    }
+    canvas.drawArc(rect, startAngle, activeSweep, false, progressPaint);
   }
 
   @override

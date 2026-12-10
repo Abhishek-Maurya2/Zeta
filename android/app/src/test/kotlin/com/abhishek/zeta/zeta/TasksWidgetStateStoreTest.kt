@@ -85,6 +85,23 @@ class TasksWidgetStateStoreTest {
     }
 
     @Test
+    fun toggleSubtaskLocally_marksParentCompletedWhenAllSubtasksDone() {
+        val prefs = InMemorySharedPreferences()
+        TasksWidgetStateStore.setTasksJson(
+            prefs,
+            """[{"id":"t1","title":"Trip","completed":false,"subtasks":"1/2","subtaskItems":[{"id":"s1","title":"Book","completed":true},{"id":"s2","title":"Pack","completed":false}]}]""",
+        )
+
+        assertTrue(TasksWidgetStateStore.toggleSubtaskLocally(prefs, "t1", "s2", nowMs = 1000L))
+
+        val rows = TasksWidgetStateStore.getTaskRows(prefs)
+        assertEquals("2/2", rows[0].subtasks)
+        assertTrue(rows[0].completed)
+        assertTrue(rows[0].subtaskItems[0].completed)
+        assertTrue(rows[0].subtaskItems[1].completed)
+    }
+
+    @Test
     fun malformedJson_doesNotOverwriteValidPrefs() {
         val prefs = InMemorySharedPreferences()
         prefs.edit().putString(TasksWidgetContract.KEY_TASKS, "not-valid-json").commit()

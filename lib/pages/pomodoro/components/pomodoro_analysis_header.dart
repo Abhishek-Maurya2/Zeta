@@ -43,7 +43,7 @@ class PomodoroAnalysisHeader extends StatelessWidget {
       }
     } else if (range == ChartRange.week) {
       if (offset == 0) {
-        return 'This week';
+        return 'Last 7 days';
       } else if (offset == -1) {
         return 'Last week';
       } else {

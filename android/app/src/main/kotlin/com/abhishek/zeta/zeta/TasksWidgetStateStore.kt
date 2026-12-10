@@ -233,6 +233,9 @@ internal object TasksWidgetStateStore {
             }
             if (subtaskItems.length() > 0) {
                 obj.put("subtasks", "$completedCount/${subtaskItems.length()}")
+                if (completedCount == subtaskItems.length()) {
+                    obj.put("completed", true)
+                }
             }
             break
         }

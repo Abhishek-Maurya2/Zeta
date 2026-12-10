@@ -15,8 +15,13 @@ import 'components/pomodoro_goal_sheet.dart';
 
 class PomodoroAnalysisPane extends StatefulWidget {
   final bool isSplitPane;
+  final double topInset;
 
-  const PomodoroAnalysisPane({super.key, this.isSplitPane = false});
+  const PomodoroAnalysisPane({
+    super.key,
+    this.isSplitPane = false,
+    this.topInset = 0.0,
+  });
 
   @override
   State<PomodoroAnalysisPane> createState() => _PomodoroAnalysisPaneState();
@@ -84,8 +89,11 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerLowest.withValues(alpha: 0.7),
+        color: colorScheme.surfaceContainerLowest.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: colorScheme.outlineVariant.withValues(alpha: 0.14),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -104,7 +112,7 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
               ),
               const SizedBox(width: 5),
               Text(
-                'Goal',
+                'Goal · $goalLabel',
                 style: textTheme.labelSmall?.copyWith(
                   color: colorScheme.primary,
                   fontWeight: FontWeight.w700,
@@ -200,7 +208,7 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
       padding: EdgeInsets.only(
         left: widget.isSplitPane ? 12 : 16,
         right: widget.isSplitPane ? 12 : 16,
-        top: 12,
+        top: 12 + widget.topInset,
         bottom: 80,
       ),
       child: Column(

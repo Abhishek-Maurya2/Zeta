@@ -627,7 +627,7 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
               widget.colorScheme.onPrimary,
             ),
           ),
-          selectedIndex: null,
+          selectedIndex: _isMenuOpen ? 1 : null,
           onSelectedIndexChanged: (index) {
             if (index == 0) {
               ZetaHaptics.light();
@@ -647,9 +647,6 @@ class _TasksSortSplitButtonState extends State<_TasksSortSplitButton> {
             ),
             M3EButtonGroupAction(
               // minWidth: 42,
-              decoration: _isMenuOpen
-                  ? const M3EButtonDecoration(borderRadius: 999)
-                  : null,
               label: Semantics(
                 label: 'Sort options',
                 child: Icon(

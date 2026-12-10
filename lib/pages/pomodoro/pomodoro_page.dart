@@ -3,6 +3,7 @@
 import 'package:zeta/core/core.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:provider/provider.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 
@@ -73,11 +74,31 @@ class _PomodoroPageState extends State<PomodoroPage> {
   double _supportingPaneWidth = _largeSupportingPaneWidth;
   bool _hasCustomWidth = false;
   bool _isSupportingPaneCollapsed = false;
+  late final PageController _tabPageController;
+  bool _isAnimatingTab = false;
 
   @override
   void initState() {
     super.initState();
+    final initialTabName = context.read<PomodoroProvider>().activeTab;
+    _activeTab = switch (initialTabName) {
+      'queue' => PomodoroTab.queue,
+      'analysis' => PomodoroTab.analysis,
+      _ => PomodoroTab.timer,
+    };
+    if (_activeTab == PomodoroTab.queue) {
+      _secondaryTab = SecondaryPaneTab.queue;
+    } else if (_activeTab == PomodoroTab.analysis) {
+      _secondaryTab = SecondaryPaneTab.analysis;
+    }
+    _tabPageController = PageController(initialPage: _activeTab.index);
     _loadSavedPaneSettings();
+  }
+
+  @override
+  void dispose() {
+    _tabPageController.dispose();
+    super.dispose();
   }
 
   void _loadSavedPaneSettings() {
@@ -151,18 +172,31 @@ class _PomodoroPageState extends State<PomodoroPage> {
     final textTheme = context.textTheme;
 
     // Sync tab with provider.activeTab (e.g. from cross-device resume)
+    PomodoroTab? syncedTab;
     if (provider.activeTab == 'queue' && _activeTab != PomodoroTab.queue) {
-      _activeTab = PomodoroTab.queue;
+      syncedTab = PomodoroTab.queue;
       _secondaryTab = SecondaryPaneTab.queue;
       _isSupportingPaneCollapsed = false;
     } else if (provider.activeTab == 'analysis' &&
         _activeTab != PomodoroTab.analysis) {
-      _activeTab = PomodoroTab.analysis;
+      syncedTab = PomodoroTab.analysis;
       _secondaryTab = SecondaryPaneTab.analysis;
       _isSupportingPaneCollapsed = false;
     } else if (provider.activeTab == 'timer' &&
         _activeTab != PomodoroTab.timer) {
-      _activeTab = PomodoroTab.timer;
+      syncedTab = PomodoroTab.timer;
+    }
+    if (syncedTab != null) {
+      _activeTab = syncedTab;
+      if (_tabPageController.hasClients &&
+          _tabPageController.page?.round() != _activeTab.index) {
+        final targetIndex = _activeTab.index;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _tabPageController.hasClients) {
+            _tabPageController.jumpToPage(targetIndex);
+          }
+        });
+      }
     }
 
     return Scaffold(
@@ -392,75 +426,173 @@ class _PomodoroPageState extends State<PomodoroPage> {
     TextTheme textTheme,
   ) {
     final topBarHeight = ScaffoldAppBarScope.of(context);
-    return Column(
+    final floatingTabTopInset = topBarHeight + 56.0;
+    return Stack(
       children: [
-        // Top Connected Tab Selector
-        Padding(
-          padding: EdgeInsets.fromLTRB(16, topBarHeight + 8, 16, 8),
-          child: Center(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: M3EButtonGroup(
-                type: M3EButtonGroupType.connected,
-                size: M3EButtonSize.sm,
-                decoration: M3EButtonDecoration(
-                  backgroundColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.selected)) {
-                      return colorScheme.primary;
-                    }
-                    return colorScheme.tertiaryContainer;
-                  }),
-                  foregroundColor: WidgetStateProperty.resolveWith((states) {
-                    if (states.contains(WidgetState.selected)) {
-                      return colorScheme.onPrimary;
-                    }
-                    return colorScheme.onTertiaryContainer;
-                  }),
-                ),
-
-                selectedIndex: _activeTab.index,
-                onSelectedIndexChanged: (idx) {
-                  if (idx != null) {
-                    ZetaHaptics.selection();
-                    setState(() {
-                      _activeTab = PomodoroTab.values[idx];
-                      provider.setActiveTab(PomodoroTab.values[idx].name);
-                    });
-                  }
-                },
-                actions: [
-                  const M3EButtonGroupAction(label: Text('Timer')),
-                  M3EButtonGroupAction(
-                    label: Text('Up next (${provider.queue.length})'),
-                  ),
-                  const M3EButtonGroupAction(label: Text('Analysis')),
-                ],
-              ),
-            ),
-          ),
-        ),
-
-        // Active Tab View
-        Expanded(
-          child: IndexedStack(
-            index: _activeTab.index,
+        // Active Tab View (Swipeable, scrolls behind floating tab selector)
+        Positioned.fill(
+          child: PageView(
+            controller: _tabPageController,
+            onPageChanged: (idx) {
+              if (_isAnimatingTab) return;
+              final nextTab = PomodoroTab.values[idx];
+              if (_activeTab != nextTab) {
+                ZetaHaptics.selection();
+                setState(() {
+                  _activeTab = nextTab;
+                  provider.setActiveTab(nextTab.name);
+                });
+              }
+            },
             children: [
-              TickerMode(
-                enabled: _activeTab == PomodoroTab.timer,
-                child: PomodoroTimerPane(onToggleAod: _enterAodMode),
+              _KeepAliveTab(
+                child: PomodoroTimerPane(
+                  onToggleAod: _enterAodMode,
+                  topInset: floatingTabTopInset,
+                ),
               ),
-              TickerMode(
-                enabled: _activeTab == PomodoroTab.queue,
-                child: const PomodoroQueuePane(),
+              _KeepAliveTab(
+                child: PomodoroQueuePane(topInset: floatingTabTopInset),
               ),
-              TickerMode(
-                enabled: _activeTab == PomodoroTab.analysis,
-                child: const PomodoroAnalysisPane(),
+              _KeepAliveTab(
+                child: PomodoroAnalysisPane(topInset: floatingTabTopInset),
               ),
             ],
           ),
         ),
+
+        // Floating Connected Tab Selector with transparent surroundings & soft shadow
+        Positioned(
+          top: topBarHeight + 8,
+          left: 16,
+          right: 16,
+          child: Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                boxShadow: [
+                  BoxShadow(
+                    color: (Theme.of(context).brightness == Brightness.dark
+                            ? Colors.white
+                            : Colors.black)
+                        .withValues(alpha: 0.08),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: M3EButtonGroup(
+                  type: M3EButtonGroupType.connected,
+                  size: M3EButtonSize.sm,
+                  decoration: M3EButtonDecoration(
+                    backgroundColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return colorScheme.primary;
+                      }
+                      return colorScheme.tertiaryContainer;
+                    }),
+                    foregroundColor: WidgetStateProperty.resolveWith((states) {
+                      if (states.contains(WidgetState.selected)) {
+                        return colorScheme.onPrimary;
+                      }
+                      return colorScheme.onTertiaryContainer;
+                    }),
+                  ),
+                  selectedIndex: _activeTab.index,
+                  onSelectedIndexChanged: (idx) {
+                    if (idx != null && idx != _activeTab.index) {
+                      ZetaHaptics.selection();
+                      setState(() {
+                        _activeTab = PomodoroTab.values[idx];
+                        provider.setActiveTab(PomodoroTab.values[idx].name);
+                      });
+                      if (_tabPageController.hasClients) {
+                        _isAnimatingTab = true;
+                        _tabPageController
+                            .animateToPage(
+                              idx,
+                              duration: const Duration(milliseconds: 280),
+                              curve: Curves.easeOutCubic,
+                            )
+                            .whenComplete(() {
+                              if (mounted) _isAnimatingTab = false;
+                            });
+                      }
+                    }
+                  },
+                  actions: [
+                    M3EButtonGroupAction(
+                      icon: _activeTab == PomodoroTab.timer
+                          ? Icon(
+                              Symbols.timer_rounded,
+                              size: 18,
+                              fill: 1.0,
+                              weight: 700,
+                            )
+                          : null,
+                      label: const Text(
+                        'Timer',
+                        style: TextStyle(fontSize: 15),
+                      ),
+                    ),
+                    M3EButtonGroupAction(
+                      icon: _activeTab == PomodoroTab.queue
+                          ? Icon(
+                              Symbols.playlist_play_rounded,
+                              size: 18,
+                              fill: 1.0,
+                              weight: 700,
+                            )
+                          : null,
+                      label: const Text(
+                        'Queue',
+                        style: TextStyle(fontSize: 15),
+                      ),
+                    ),
+                    M3EButtonGroupAction(
+                      icon: _activeTab == PomodoroTab.analysis
+                          ? Icon(
+                              Symbols.bar_chart_rounded,
+                              size: 18,
+                              fill: 1.0,
+                              weight: 700,
+                            )
+                          : null,
+                      label: const Text(
+                        'Stats',
+                        style: TextStyle(fontSize: 15),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ],
     );
+  }
+}
+
+class _KeepAliveTab extends StatefulWidget {
+  final Widget child;
+
+  const _KeepAliveTab({required this.child});
+
+  @override
+  State<_KeepAliveTab> createState() => _KeepAliveTabState();
+}
+
+class _KeepAliveTabState extends State<_KeepAliveTab>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }
