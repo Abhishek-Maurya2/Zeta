@@ -20,14 +20,8 @@ class PomodoroSummaryCards extends StatelessWidget {
     required this.offset,
   });
 
-  static String formatDuration(int minutes) {
-    if (minutes <= 0) return '0m';
-    final h = minutes ~/ 60;
-    final m = minutes % 60;
-    if (h > 0 && m > 0) return '${h}h ${m}m';
-    if (h > 0) return '${h}h';
-    return '${m}m';
-  }
+  static String formatDuration(int minutes) =>
+      PomodoroChartCanvas.formatDuration(minutes);
 
   static String toLocalDateStr(DateTime date) {
     final y = date.year.toString().padLeft(4, '0');

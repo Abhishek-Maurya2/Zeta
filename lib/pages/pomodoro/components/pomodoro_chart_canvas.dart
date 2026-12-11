@@ -136,11 +136,15 @@ class PomodoroChartCanvas extends StatefulWidget {
 
   static String formatDuration(int minutes) {
     if (minutes <= 0) return '0m';
-    final h = minutes ~/ 60;
+    final d = minutes ~/ 1440;
+    final h = (minutes % 1440) ~/ 60;
     final m = minutes % 60;
-    if (h > 0 && m > 0) return '${h}h ${m}m';
-    if (h > 0) return '${h}h';
-    return '${m}m';
+    final parts = <String>[
+      if (d > 0) '${d}d',
+      if (h > 0) '${h}h',
+      if (m > 0) '${m}m',
+    ];
+    return parts.join(' ');
   }
 
   static String formatAxisDuration(int minutes) {
