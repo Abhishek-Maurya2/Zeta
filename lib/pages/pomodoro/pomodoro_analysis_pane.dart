@@ -215,7 +215,7 @@ class _PomodoroAnalysisPaneState extends State<PomodoroAnalysisPane> {
 
           const SizedBox(height: 24),
 
-          // ─── Google Health Period Breakdown / Selected Day Sessions ───────
+          // ─── Period Breakdown / Selected Day Sessions ───────
           if (_range == ChartRange.day)
             _SelectedDaySessionsSection(
               sessionLog: sessionLog,
@@ -474,75 +474,53 @@ class _PeriodBreakdownSection extends StatelessWidget {
             ],
           ),
         ),
-        Column(
-          children: List.generate(rows.length, (i) {
+        M3EList(
+          color: rowBg,
+          itemCount: rows.length,
+          onTap: (i) {
+            final dateStr = rows[i]['dateStr'] as String?;
+            if (dateStr != null) {
+              onSelectDay(dateStr);
+            }
+          },
+          itemBuilder: (context, i) {
             final item = rows[i];
             final focus = item['focus'] as int? ?? 0;
             final hitGoal = item['hitGoal'] as bool? ?? false;
-            final dateStr = item['dateStr'] as String?;
-            final isFirst = i == 0;
-            final isLast = i == rows.length - 1;
 
-            final radius = BorderRadius.vertical(
-              top: Radius.circular(isFirst ? 20 : 4),
-              bottom: Radius.circular(isLast ? 20 : 4),
-            );
-
-            return Padding(
-              padding: EdgeInsets.only(bottom: isLast ? 0 : 2),
-              child: Material(
-                color: rowBg,
-                borderRadius: radius,
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: dateStr != null ? () => onSelectDay(dateStr) : null,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 15,
+            return M3EListItem(
+              headline: _formatRowLabel(item, todayStr, yesterdayStr),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (hitGoal) ...[
+                    M3EShapeContainer.cookie12Sided(
+                      width: 22,
+                      height: 22,
+                      color: badgeColor,
+                      child: Center(
+                        child: Icon(
+                          Icons.check_rounded,
+                          size: 13,
+                          color: badgeCheckColor,
+                        ),
+                      ),
                     ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _formatRowLabel(item, todayStr, yesterdayStr),
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurface,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                        if (hitGoal) ...[
-                          M3EShapeContainer.cookie12Sided(
-                            width: 22,
-                            height: 22,
-                            color: badgeColor,
-                            child: Center(
-                              child: Icon(
-                                Icons.check_rounded,
-                                size: 13,
-                                color: badgeCheckColor,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        Text(
-                          formatDuration(focus),
-                          style: textTheme.titleMedium?.copyWith(
-                            fontFamily: 'GoogleSansFlex',
-                            fontWeight: FontWeight.w600,
-                            color: colorScheme.onSurface,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ],
+                    const SizedBox(width: 8),
+                  ],
+                  Text(
+                    formatDuration(focus),
+                    style: textTheme.titleMedium?.copyWith(
+                      fontFamily: 'GoogleSansFlex',
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
-                ),
+                ],
               ),
             );
-          }),
+          },
         ),
       ],
     );
@@ -606,8 +584,10 @@ class _SelectedDaySessionsSection extends StatelessWidget {
             ),
           ),
         ),
-        Column(
-          children: List.generate(daySessions.length, (i) {
+        M3EList(
+          color: rowBg,
+          itemCount: daySessions.length,
+          itemBuilder: (context, i) {
             final entry = daySessions[i];
             final date = DateTime.fromMillisecondsSinceEpoch(entry.completedAt);
             final isPm = date.hour >= 12;
@@ -617,85 +597,57 @@ class _SelectedDaySessionsSection extends StatelessWidget {
             final timeStr =
                 '$hour12:${date.minute.toString().padLeft(2, '0')} ${isPm ? 'PM' : 'AM'}';
             final isFocus = entry.mode == PomodoroMode.focus;
-            final isFirst = i == 0;
-            final isLast = i == daySessions.length - 1;
 
-            return Padding(
-              padding: EdgeInsets.only(bottom: isLast ? 0 : 2),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: rowBg,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(isFirst ? 20 : 4),
-                    bottom: Radius.circular(isLast ? 20 : 4),
+            return M3EListItem(
+              leading: M3EShapeContainer(
+                kind: isFocus
+                    ? M3EShapeKind.ghostish
+                    : (entry.mode == PomodoroMode.shortBreak
+                          ? M3EShapeKind.softBoom
+                          : M3EShapeKind.pill),
+                width: 36,
+                height: 36,
+                color: isFocus
+                    ? colorScheme.tertiaryContainer
+                    : colorScheme.secondaryContainer,
+                child: Center(
+                  child: Icon(
+                    isFocus
+                        ? Icons.psychology_rounded
+                        : (entry.mode == PomodoroMode.shortBreak
+                              ? Icons.coffee_rounded
+                              : Icons.hotel_rounded),
+                    size: 18,
+                    color: isFocus
+                        ? colorScheme.onTertiaryContainer
+                        : colorScheme.onSecondaryContainer,
                   ),
                 ),
-                child: Row(
-                  children: [
-                    M3EShapeContainer(
-                      kind: isFocus
-                          ? M3EShapeKind.ghostish
-                          : (entry.mode == PomodoroMode.shortBreak
-                                ? M3EShapeKind.softBoom
-                                : M3EShapeKind.pill),
-                      width: 36,
-                      height: 36,
-                      color: isFocus
-                          ? colorScheme.tertiaryContainer
-                          : colorScheme.secondaryContainer,
-                      child: Center(
-                        child: Icon(
-                          isFocus
-                              ? Icons.psychology_rounded
-                              : (entry.mode == PomodoroMode.shortBreak
-                                    ? Icons.coffee_rounded
-                                    : Icons.hotel_rounded),
-                          size: 18,
-                          color: isFocus
-                              ? colorScheme.onTertiaryContainer
-                              : colorScheme.onSecondaryContainer,
-                        ),
-                      ),
+              ),
+              headline: entry.mode.label,
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    timeStr,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            entry.mode.label,
-                            style: textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurface,
-                            ),
-                          ),
-                          Text(
-                            timeStr,
-                            style: textTheme.labelSmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(
+                    formatDuration(entry.minutes),
+                    style: textTheme.titleMedium?.copyWith(
+                      fontFamily: 'GoogleSansFlex',
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                    Text(
-                      formatDuration(entry.minutes),
-                      style: textTheme.titleMedium?.copyWith(
-                        fontFamily: 'GoogleSansFlex',
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.onSurface,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             );
-          }),
+          },
         ),
       ],
     );

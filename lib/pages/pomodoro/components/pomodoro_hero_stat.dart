@@ -230,7 +230,7 @@ class PomodoroHeroStat extends StatelessWidget {
                 child: Wrap(
                   key: ValueKey('${range.name}_${offset}_$heroMinutes'),
                   crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 8,
+                  spacing: 4,
                   runSpacing: 2,
                   children: [
                     Text(
@@ -239,7 +239,8 @@ class PomodoroHeroStat extends StatelessWidget {
                         fontFamily: 'GoogleSansFlex',
                         fontSize: 38,
                         height: 1.05,
-                        letterSpacing: -1.0,
+                        letterSpacing: -0.8,
+                        wordSpacing: -18.0,
                         color: colorScheme.onSurface,
                         fontVariations: const [
                           FontVariation('wght', 650),

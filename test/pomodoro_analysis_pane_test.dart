@@ -1,3 +1,4 @@
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -85,17 +86,18 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('D'), findsOneWidget);
-      expect(find.text('W'), findsOneWidget);
-      expect(find.text('M'), findsOneWidget);
-      expect(find.text('3M'), findsOneWidget);
-      expect(find.text('Y'), findsOneWidget);
+      expect(find.text('D'), findsWidgets);
+      expect(find.text('Week'), findsWidgets);
+      expect(find.text('M'), findsWidgets);
+      expect(find.text('3M'), findsWidgets);
+      expect(find.text('Y'), findsWidgets);
 
       // Switch to Day
-      await tester.tap(find.text('D'));
+      await tester.tap(find.text('D').first);
       await tester.pump(const Duration(milliseconds: 120));
       await tester.pumpAndSettle();
       expect(headerText('Today'), findsOneWidget);
+      expect(find.text('Day'), findsWidgets);
 
       // Navigate previous (<) -> Yesterday
       await tester.tap(find.byIcon(Icons.chevron_left_rounded));
@@ -120,8 +122,9 @@ void main() {
       expect(headerText('Today'), findsOneWidget);
 
       // Switch to Month and navigate previous (<)
-      await tester.tap(find.text('M'));
+      await tester.tap(find.text('M').first);
       await tester.pumpAndSettle();
+      expect(find.text('Month'), findsWidgets);
       expect(
         headerText(
           PomodoroAnalysisHeader.formatPeriodTitle(ChartRange.month, 0, now),
@@ -139,8 +142,9 @@ void main() {
       );
 
       // Switch to 3M
-      await tester.tap(find.text('3M'));
+      await tester.tap(find.text('3M').first);
       await tester.pumpAndSettle();
+      expect(find.text('3 Months'), findsWidgets);
       expect(
         headerText(
           PomodoroAnalysisHeader.formatPeriodTitle(ChartRange.threeMonths, 0, now),
@@ -149,8 +153,9 @@ void main() {
       );
 
       // Switch to Year (resets offset to 0)
-      await tester.tap(find.text('Y'));
+      await tester.tap(find.text('Y').first);
       await tester.pumpAndSettle();
+      expect(find.text('Year'), findsWidgets);
       expect(headerText('This year'), findsOneWidget);
 
       // Navigate previous (<) -> previous year, then history -> This year
@@ -163,19 +168,21 @@ void main() {
       expect(headerText('This year'), findsOneWidget);
 
       // Switch back to Week, drill into Yesterday from the breakdown list, and verify Day sessions render
-      await tester.tap(find.text('W'));
+      await tester.tap(find.text('W').first);
       await tester.pumpAndSettle();
       final yesterdayFinder = find.text('Yesterday');
       expect(yesterdayFinder, findsOneWidget);
       await tester.ensureVisible(yesterdayFinder);
-      await tester.tap(yesterdayFinder);
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(yesterdayFinder));
+      await tester.pump();
       await tester.pumpAndSettle();
       expect(headerText('Yesterday'), findsOneWidget);
       expect(find.text('Sessions'), findsOneWidget);
 
       // Go back to Week and verify tapping Today's bar callout also drills into Day view
-      await tester.ensureVisible(find.text('W'));
-      await tester.tap(find.text('W'));
+      await tester.ensureVisible(find.text('W').first);
+      await tester.tap(find.text('W').first);
       await tester.pumpAndSettle();
       final canvasRect = tester.getRect(find.byType(PomodoroChartCanvas));
       final plotWidth = canvasRect.width - 52.0;

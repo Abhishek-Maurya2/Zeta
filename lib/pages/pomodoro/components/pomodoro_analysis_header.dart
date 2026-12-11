@@ -11,16 +11,15 @@ import 'pomodoro_chart_canvas.dart';
 import 'pomodoro_formatters.dart';
 
 /// Google Health-inspired top header for the Pomodoro analysis pane:
-/// - Equal-width connected 5-pill range selector `[D, W, M, 3M, Y]` with
-///   smooth M3E corner morphing
+/// - Connected 5-pill range selector `[D, W, M, 3M, Y]` (shows short labels
+///   when unselected and full label when selected)
 /// - Animated period title (`Today`, `Dec 5–11`, `Nov 11–Dec 11`, `Sep–Dec`, `This year`)
-/// - Circular navigation controls (`<`, `>`, reset to current)
+/// - Narrow-medium `M3EButtonGroup` navigation controls (`<`, `>`, reset)
 class PomodoroAnalysisHeader extends StatelessWidget {
   final ChartRange range;
   final int offset;
   final ValueChanged<ChartRange> onRangeChanged;
   final ValueChanged<int> onOffsetChanged;
-  final VoidCallback? onOpenGoalSheet;
   final bool isSplitPane;
 
   const PomodoroAnalysisHeader({
@@ -29,7 +28,6 @@ class PomodoroAnalysisHeader extends StatelessWidget {
     required this.offset,
     required this.onRangeChanged,
     required this.onOffsetChanged,
-    this.onOpenGoalSheet,
     this.isSplitPane = false,
   });
 
@@ -101,6 +99,49 @@ class PomodoroAnalysisHeader extends StatelessWidget {
     return '${monthName(start.month)} ${start.day}–${monthName(end.month)} ${end.day}';
   }
 
+  Widget _buildRangeButtonGroup(
+    ColorScheme colorScheme,
+    Color unselectedBg,
+    bool isCompact,
+  ) {
+    return M3EButtonGroup(
+      type: M3EButtonGroupType.connected,
+      size: M3EButtonSize.custom(height: 40),
+      overflow: M3EButtonGroupOverflow.scroll,
+      neighborSquish: true,
+      expandedRatio: 1.25,
+      haptic: M3EHapticFeedback.medium,
+      selectedIndex: range.index,
+      onSelectedIndexChanged: (idx) {
+        if (idx != null && idx != range.index) {
+          onRangeChanged(ChartRange.values[idx]);
+        }
+      },
+      actions: ChartRange.values.map((r) {
+        final isSelected = range == r;
+        return M3EButtonGroupAction(
+          label: Text(isSelected ? r.fullLabel : r.shortLabel),
+          decoration: M3EButtonDecoration(
+            backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return colorScheme.primary;
+              }
+              return unselectedBg;
+            }),
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return colorScheme.onPrimary;
+              }
+              return isCompact
+                  ? colorScheme.onTertiaryContainer
+                  : colorScheme.onSurfaceVariant;
+            }),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
@@ -109,74 +150,27 @@ class PomodoroAnalysisHeader extends StatelessWidget {
     final sizeClass = ZetaWindowSizeClass.of(context);
     final isCompact = sizeClass.isMedium || sizeClass.isCompact;
 
-    final unselectedBg = isSplitPane
-        ? colorScheme.surfaceContainerLowest.withValues(alpha: 0.55)
-        : (isCompact
-              ? colorScheme.secondaryContainer.withValues(alpha: 0.48)
-              : colorScheme.surfaceContainerLowest);
+    final unselectedBg = isCompact
+        ? colorScheme.tertiaryContainer.withValues(alpha: 0.5)
+        : colorScheme.surfaceContainerLowest.withValues(alpha: 0.5);
     final periodTitle = formatPeriodTitle(range, offset, now);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // ─── Connected 5-Segment Pill Selector [D W M 3M Y] ──────────────
-        Row(
-          children: List.generate(ChartRange.values.length, (i) {
-            final r = ChartRange.values[i];
-            final isSelected = range == r;
-            final isFirst = i == 0;
-            final isLast = i == ChartRange.values.length - 1;
-
-            final borderRadius = isSelected
-                ? BorderRadius.circular(22)
-                : BorderRadius.horizontal(
-                    left: Radius.circular(isFirst ? 22 : 8),
-                    right: Radius.circular(isLast ? 22 : 8),
-                  );
-
-            return Expanded(
-              child: Padding(
-                padding: EdgeInsets.only(right: isLast ? 0 : 4),
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    borderRadius: borderRadius,
-                    onTap: () {
-                      if (!isSelected) {
-                        ZetaHaptics.selection();
-                        onRangeChanged(r);
-                      }
-                    },
-                    child: AnimatedContainer(
-                      duration: M3MotionDuration.medium1,
-                      curve: M3MotionEasing.emphasized,
-                      height: 40,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: isSelected ? colorScheme.primary : unselectedBg,
-                        borderRadius: borderRadius,
-                      ),
-                      child: AnimatedDefaultTextStyle(
-                        duration: M3MotionDuration.short4,
-                        style: (textTheme.labelLarge ?? const TextStyle())
-                            .copyWith(
-                              fontFamily: 'GoogleSansFlex',
-                              fontWeight: isSelected
-                                  ? FontWeight.w700
-                                  : FontWeight.w500,
-                              color: isSelected
-                                  ? colorScheme.onPrimary
-                                  : colorScheme.onSurfaceVariant,
-                            ),
-                        child: Text(r.shortLabel),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }),
-        ),
+        if (isSplitPane)
+          Center(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: _buildRangeButtonGroup(colorScheme, unselectedBg, isCompact),
+            ),
+          )
+        else
+          SizedBox(
+            width: double.infinity,
+            child: _buildRangeButtonGroup(colorScheme, unselectedBg, isCompact),
+          ),
 
         const SizedBox(height: 20),
 
@@ -236,10 +230,10 @@ class PomodoroAnalysisHeader extends StatelessWidget {
                     backgroundColor: unselectedBg,
                     foregroundColor: colorScheme.onSurface,
                   ),
-                  minWidth: 36,
+                  minWidth: 42,
                   icon: const Icon(
                     Icons.chevron_left_rounded,
-                    size: 22,
+                    size: 25,
                   ),
                 ),
                 M3EButtonGroupAction(
@@ -249,10 +243,10 @@ class PomodoroAnalysisHeader extends StatelessWidget {
                         ? colorScheme.onSurface
                         : colorScheme.onSurface.withValues(alpha: 0.34),
                   ),
-                  minWidth: 36,
+                  minWidth: 42,
                   icon: const Icon(
                     Icons.chevron_right_rounded,
-                    size: 22,
+                    size: 25,
                   ),
                 ),
                 M3EButtonGroupAction(
@@ -262,77 +256,17 @@ class PomodoroAnalysisHeader extends StatelessWidget {
                         ? colorScheme.onSurface
                         : colorScheme.onSurface.withValues(alpha: 0.34),
                   ),
-                  minWidth: 36,
+                  minWidth: 42,
                   icon: const Icon(
                     Icons.history_rounded,
-                    size: 19,
+                    size: 23,
                   ),
                 ),
               ],
             ),
-            if (onOpenGoalSheet != null) ...[
-              const SizedBox(width: 6),
-              _NavCircleButton(
-                icon: Icons.tune_rounded,
-                iconSize: 19,
-                tooltip: 'Set daily focus goal',
-                backgroundColor: colorScheme.primaryContainer.withValues(
-                  alpha: 0.72,
-                ),
-                iconColor: colorScheme.onPrimaryContainer,
-                onPressed: () {
-                  ZetaHaptics.light();
-                  onOpenGoalSheet!();
-                },
-              ),
-            ],
           ],
         ),
       ],
-    );
-  }
-}
-
-class _NavCircleButton extends StatelessWidget {
-  final IconData icon;
-  final double iconSize;
-  final String tooltip;
-  final Color backgroundColor;
-  final Color iconColor;
-  final VoidCallback? onPressed;
-
-  const _NavCircleButton({
-    required this.icon,
-    this.iconSize = 22,
-    required this.tooltip,
-    required this.backgroundColor,
-    required this.iconColor,
-    required this.onPressed,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: backgroundColor,
-        shape: const CircleBorder(),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onPressed,
-          child: SizedBox(
-            width: 36,
-            height: 36,
-            child: Center(
-              child: Icon(
-                icon,
-                size: iconSize,
-                color: iconColor,
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
