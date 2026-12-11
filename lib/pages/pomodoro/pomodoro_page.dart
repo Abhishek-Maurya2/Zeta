@@ -461,29 +461,15 @@ class _PomodoroPageState extends State<PomodoroPage> {
           ),
         ),
 
-        // Floating Connected Tab Selector with transparent surroundings & soft shadow
+        // Floating Connected Tab Selector
         Positioned(
           top: topBarHeight + 8,
           left: 16,
           right: 16,
           child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
-                boxShadow: [
-                  BoxShadow(
-                    color: (Theme.of(context).brightness == Brightness.dark
-                            ? Colors.white
-                            : Colors.black)
-                        .withValues(alpha: 0.08),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: M3EButtonGroup(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: M3EButtonGroup(
                   type: M3EButtonGroupType.connected,
                   size: M3EButtonSize.sm,
                   decoration: M3EButtonDecoration(
@@ -525,7 +511,7 @@ class _PomodoroPageState extends State<PomodoroPage> {
                   actions: [
                     M3EButtonGroupAction(
                       icon: _activeTab == PomodoroTab.timer
-                          ? Icon(
+                          ? const Icon(
                               Symbols.timer_rounded,
                               size: 18,
                               fill: 1.0,
@@ -539,7 +525,7 @@ class _PomodoroPageState extends State<PomodoroPage> {
                     ),
                     M3EButtonGroupAction(
                       icon: _activeTab == PomodoroTab.queue
-                          ? Icon(
+                          ? const Icon(
                               Symbols.playlist_play_rounded,
                               size: 18,
                               fill: 1.0,
@@ -553,7 +539,7 @@ class _PomodoroPageState extends State<PomodoroPage> {
                     ),
                     M3EButtonGroupAction(
                       icon: _activeTab == PomodoroTab.analysis
-                          ? Icon(
+                          ? const Icon(
                               Symbols.bar_chart_rounded,
                               size: 18,
                               fill: 1.0,
@@ -567,7 +553,6 @@ class _PomodoroPageState extends State<PomodoroPage> {
                     ),
                   ],
                 ),
-              ),
             ),
           ),
         ),

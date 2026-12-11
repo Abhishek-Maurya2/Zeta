@@ -101,13 +101,13 @@ class PomodoroSummaryCards extends StatelessWidget {
 
       case ChartRange.month:
         if (offset == 0) {
-          // Rolling 4 weeks (28 days) ending today
+          // Rolling 31 days ending today
           final targetEndDay = DateTime(now.year, now.month, now.day);
           final startMs = DateTime(
             targetEndDay.year,
             targetEndDay.month,
             targetEndDay.day,
-          ).subtract(const Duration(days: 27)).millisecondsSinceEpoch;
+          ).subtract(const Duration(days: 30)).millisecondsSinceEpoch;
           final endMs = DateTime(
             targetEndDay.year,
             targetEndDay.month,
@@ -128,6 +128,47 @@ class PomodoroSummaryCards extends StatelessWidget {
             final d = DateTime.fromMillisecondsSinceEpoch(e.completedAt);
             return d.year == target.year && d.month == target.month;
           }).toList();
+        }
+
+      case ChartRange.threeMonths:
+        if (offset == 0) {
+          final targetEndDay = DateTime(now.year, now.month, now.day);
+          final startMs = DateTime(
+            targetEndDay.year,
+            targetEndDay.month,
+            targetEndDay.day,
+          ).subtract(const Duration(days: 90)).millisecondsSinceEpoch;
+          final endMs = DateTime(
+            targetEndDay.year,
+            targetEndDay.month,
+            targetEndDay.day,
+            23,
+            59,
+            59,
+          ).millisecondsSinceEpoch;
+          return focusSessions
+              .where(
+                (e) => e.completedAt >= startMs && e.completedAt <= endMs,
+              )
+              .toList();
+        } else {
+          final endMonth = DateTime(now.year, now.month + offset * 3, 1);
+          final lastDay = DateTime(endMonth.year, endMonth.month + 1, 0);
+          final startMonth = DateTime(endMonth.year, endMonth.month - 2, 1);
+          final startMs = startMonth.millisecondsSinceEpoch;
+          final endMs = DateTime(
+            lastDay.year,
+            lastDay.month,
+            lastDay.day,
+            23,
+            59,
+            59,
+          ).millisecondsSinceEpoch;
+          return focusSessions
+              .where(
+                (e) => e.completedAt >= startMs && e.completedAt <= endMs,
+              )
+              .toList();
         }
 
       case ChartRange.year:
@@ -204,9 +245,15 @@ class PomodoroSummaryCards extends StatelessWidget {
         return '${startOfWeek.day} ${_monthName(startOfWeek.month)} - ${endOfWeek.day} ${_monthName(endOfWeek.month)}';
 
       case ChartRange.month:
-        if (offset == 0) return 'This month';
+        if (offset == 0) return 'Last 31 days';
         final target = DateTime(now.year, now.month + offset, 1);
         return '${_monthName(target.month)} ${target.year}';
+
+      case ChartRange.threeMonths:
+        if (offset == 0) return 'Last 3 months';
+        final endMonth = DateTime(now.year, now.month + offset * 3, 1);
+        final startMonth = DateTime(endMonth.year, endMonth.month - 2, 1);
+        return '${_monthName(startMonth.month)}–${_monthName(endMonth.month)} ${endMonth.year}';
 
       case ChartRange.year:
         if (offset == 0) return 'This year';
@@ -266,10 +313,25 @@ class PomodoroSummaryCards extends StatelessWidget {
         avgLabel = 'Daily avg';
         final now = DateTime.now();
         final daysInMonth = offset == 0
-            ? now.day
+            ? 31
             : DateTime(now.year, now.month + offset + 1, 0).day;
         avgMinutes = daysInMonth > 0
             ? (totalFocusMinutes / daysInMonth).round()
+            : 0;
+      case ChartRange.threeMonths:
+        avgLabel = 'Daily avg';
+        final now = DateTime.now();
+        final int daysCount;
+        if (offset == 0) {
+          daysCount = 91;
+        } else {
+          final endMonth = DateTime(now.year, now.month + offset * 3, 1);
+          final lastDay = DateTime(endMonth.year, endMonth.month + 1, 0);
+          final startMonth = DateTime(endMonth.year, endMonth.month - 2, 1);
+          daysCount = lastDay.difference(startMonth).inDays + 1;
+        }
+        avgMinutes = daysCount > 0
+            ? (totalFocusMinutes / daysCount).round()
             : 0;
       case ChartRange.year:
         avgLabel = 'Monthly avg';

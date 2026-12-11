@@ -159,8 +159,8 @@ class PomodoroGoalSheet extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: [
                             _buildCalculatedGoalItem(
-                              label: 'Day & Week',
-                              formula: '1 Day',
+                              label: 'Daily Goal',
+                              formula: 'Per Day',
                               value: formatDuration(dailyGoal),
                               textTheme: textTheme,
                               colorScheme: colorScheme,
@@ -173,8 +173,8 @@ class PomodoroGoalSheet extends StatelessWidget {
                               ),
                             ),
                             _buildCalculatedGoalItem(
-                              label: 'Month View',
-                              formula: '7 Days (Week)',
+                              label: 'Weekly Pace',
+                              formula: '7 Days',
                               value: formatDuration(
                                 settings.monthWeeklyGoalMinutes,
                               ),
@@ -189,8 +189,8 @@ class PomodoroGoalSheet extends StatelessWidget {
                               ),
                             ),
                             _buildCalculatedGoalItem(
-                              label: 'Year View',
-                              formula: '31 Days (Month)',
+                              label: 'Monthly Pace',
+                              formula: '31 Days',
                               value: formatDuration(
                                 settings.yearMonthlyGoalMinutes,
                               ),

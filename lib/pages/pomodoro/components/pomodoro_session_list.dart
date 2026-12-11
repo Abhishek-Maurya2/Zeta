@@ -17,7 +17,12 @@ import '../../../utils/haptics.dart';
 /// Recent completed focus sessions list grouped by day, displaying 5 days of
 /// session data initially, with pagination to load 5 days per batch.
 class PomodoroSessionList extends StatefulWidget {
-  const PomodoroSessionList({super.key});
+  final bool isSplitPane;
+
+  const PomodoroSessionList({
+    super.key,
+    this.isSplitPane = false,
+  });
 
   @override
   State<PomodoroSessionList> createState() => _PomodoroSessionListState();
@@ -182,7 +187,9 @@ class _PomodoroSessionListState extends State<PomodoroSessionList> {
           )
         else
           M3EList(
-            color: colorScheme.surfaceContainerLowest.withValues(alpha: 0.7),
+            color: widget.isSplitPane
+                ? colorScheme.surfaceContainerLowest.withValues(alpha: 0.72)
+                : colorScheme.surfaceContainerLowest,
             itemCount: visibleDays.length,
             expandStyle: M3EExpandableStyle(
               expandedStateFill: false,
